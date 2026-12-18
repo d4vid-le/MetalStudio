@@ -7,8 +7,8 @@ on:
 
 jobs:
   engine:
-    # macOS 27 SDK (Xcode 27) is required: Swift 6.4 toolchain + macOS 27 deployment target.
-    runs-on: macos-27
+    # Xcode 27 runner image (macOS 27, arm64): Swift 6.4 toolchain + macOS 27 SDK for the deployment target.
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - name: Engine tests
@@ -18,7 +18,7 @@ jobs:
         # research-only checkpoints), so CI runs the self-contained tests and skips the rest.
 
   app:
-    runs-on: macos-27
+    runs-on: xcode-27
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen

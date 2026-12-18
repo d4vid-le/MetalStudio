@@ -1,7 +1,14 @@
 # Third-party notices
 
-MetalStudio's own source code is licensed under the MIT License (see `LICENSE`). It builds on the
-following open-source software and research models. Their licenses apply to their respective parts.
+MetalStudio's own source code is licensed under the MIT License (see `LICENSE`). That license
+covers the source code only — it does **not** cover the FLiTo / LiTo model weights or any
+derivatives of them, which are distributed by Apple under the Apple Machine Learning Research Model
+License Agreement (research purposes only; see
+`tools/weights_repo/LICENSE_APPLE_ML_RESEARCH_MODEL_LICENSE.txt`). MetalStudio does not bundle
+model weights.
+
+It builds on the following open-source software and research models. Their licenses apply to their
+respective parts.
 
 ## Swift packages (linked into the app)
 

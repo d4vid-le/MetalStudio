@@ -1,88 +1,236 @@
 # MetalStudio
 
-Native macOS 27 app for FLiTo image-to-3D generation — pure Swift + MLX Swift, no Python at runtime.
+**Turn a photo into 3D on your Mac — native macOS 27, Liquid Glass, pure Swift + MLX Swift.**
+MetalStudio runs Apple's FLiTo image-to-3D Gaussian-splatting models entirely on-device in Swift.
+No Python at runtime, no cloud, no uploads.
 
-> **Research use only.** FLiTo weights are licensed under Apple's Machine Learning Research Model
-> License (non-commercial, research purposes only). MetalStudio does not bundle weights; it downloads
-> and converts them on your machine from Apple's Hugging Face release.
+![MetalStudio — Shaded view with the Liquid Glass view-mode switcher](Docs/screenshots/studio-result.png)
 
-![MetalStudio — studio with result](Docs/screenshots/studio-result.png)
+> **Research use only.** FLiTo weights and derivatives are licensed under Apple's
+> [Machine Learning Research Model License](tools/weights_repo/LICENSE_APPLE_ML_RESEARCH_MODEL_LICENSE.txt)
+> — research purposes only, non-commercial. MetalStudio does not bundle weights; it downloads
+> ready-to-use converted weights (or converts Apple's checkpoints) on your machine.
+> MetalStudio is an independent open-source project, not affiliated with or endorsed by Apple.
 
-| Empty studio | Vision-masked photo | Model manager |
+## Screenshots
+
+| Shaded (Gaussian splats) | Clay (matte sculpt) | Points (point cloud) |
 |---|---|---|
-| ![Empty](Docs/screenshots/empty-studio.png) | ![Vision](Docs/screenshots/vision-masked.png) | ![Models](Docs/screenshots/model-manager.png) |
+| ![Shaded](Docs/screenshots/studio-result.png) | ![Clay](Docs/screenshots/clay.png) | ![Points](Docs/screenshots/points.png) |
 
-## Status
+| Focus mode (on-plane controls) | Model Manager | Empty studio |
+|---|---|---|
+| ![Focus](Docs/screenshots/focus-mode.png) | ![Models](Docs/screenshots/model-manager.png) | ![Empty](Docs/screenshots/empty-studio.png) |
 
-Milestones **M0–M5 polish (v0.1)** — native macOS 27 app running the pure-Swift FLiTo engine end to end.
+## What it does
 
-| Piece | Status |
+- **Image → 3D in seconds.** FLiTo 1-step generates a colored 3D Gaussian splat cloud in **3.0 s**
+  warm on an M5 Pro (2.1 s sampling; first run ~7 s including weight load). Also ships the 4-step
+  MF/DMD generators and the LiTo flow-matching teacher (25 Heun steps, CFG 3.0 — highest quality,
+  ~2.5 min).
+- **Native preprocessing.** Vision foreground masking with edge color decontamination, crop/pad to
+  the model's 518 px input, alpha-weighted area resize. Transparent PNGs keep their alpha.
+- **Studio viewport.** MetalSplatter renderer with orbit (drag), pan (right-drag), zoom
+  (scroll/pinch), turntable (⇧⌘T), Reset View (⌘0), and a Liquid Glass view-mode bubble:
+  **Shaded · Clay · Points**.
+- **Library.** Every generation is saved locally as a `.ply` (plus input/cutout/thumbnail/metadata)
+  and reloads instantly; export any result as PLY.
+- **Liquid Glass UI.** Native SwiftUI on macOS 27 with a `GlassEffectContainer` bottom bar, glass
+  inspector/sidebar over the window's studio backdrop, Reduce Motion / Reduce Transparency support,
+  VoiceOver labels, and full keyboard shortcuts.
+- **Bring your own weights.** One-click download of ready-to-use MLX weights in Model Manager, point
+  it at a folder of converted weights, or convert Apple's checkpoints yourself with the included
+  tool.
+
+## Requirements
+
+- **Apple silicon Mac** (M1 or newer — MLX Swift requires Apple silicon)
+- **macOS 27.0 or later**
+- **Disk:** ~5 GB per model (all four ≈ 19 GB); **Memory:** 16 GB unified memory recommended
+- Building from source needs **Xcode 27.3** (macOS 27 SDK) and [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+
+## Install (v1.0.0)
+
+1. Download **`MetalStudio-1.0.0.dmg`** from the [Releases](https://github.com/d4vid-le/MetalStudio/releases) page.
+2. Open the DMG and drag **MetalStudio** into *Applications*.
+3. **First launch:** the v1.0.0 build is ad-hoc signed (not notarized yet), so macOS Gatekeeper will
+   ask you to confirm. **Right-click MetalStudio in Applications → Open → Open**, or run once:
+   ```bash
+   xattr -dr com.apple.quarantine /Applications/MetalStudio.app
+   ```
+4. In MetalStudio, open **Set Up Models…** (shown automatically on first launch), tick the
+   research-license acknowledgment, and click **Download weights** for *FLiTo 1-step* (~5 GB).
+   Downloads run in the background and the model becomes selectable as soon as it finishes.
+   (No account or Python needed — the app fetches pre-converted MLX weights.)
+
+> **Weights hosting:** the in-app download buttons fetch from the Hugging Face model repo
+> [`dbdbdb1/metalstudio-flito-mlx`](https://huggingface.co/dbdbdb1/metalstudio-flito-mlx)
+> (Model Derivatives, research-only). If that repo is not published yet, use one of the alternative
+> weight sources below.
+
+### Alternative ways to get weights
+
+| Method | How |
 |---|---|
-| Pure-Swift MLX engine (`Packages/FlitoEngine`) | ✅ DiT-IMF (1-step, 4-step MF), flow-matching DiT + CFG + Euler/Heun (4-step DMD), SpatialDinov2, GaussianDecoderXv, SSLatentDecoder, TRELLIS sparse-structure decoder, PLY writer |
-| Parity tests vs Apple's reference MLX pipeline | ✅ 11 tests (skip automatically when weights/fixtures are absent, e.g. on CI) |
-| Native preprocessing | ✅ Vision subject mask + edge color decontamination + crop/pad + alpha-weighted area resize |
-| `flito-cli` | ✅ `info`, `generate` (any image, `--no-bg`, `--no-crop`, `--seed`) |
-| DesignSystem (`Packages/DesignSystem`) | ✅ Liquid Glass tokens + components, see `DESIGN.md` |
-| SplatViewport (`Packages/SplatViewport`) | ✅ MetalSplatter 1.0.1 wrapper, orbit/zoom camera, transparent over the window's studio backdrop |
-| MetalStudio app (`App/MetalStudio`) | ✅ Studio, Library sidebar (PLY reload), Inspector, Model Manager (HF checkpoint download + convert instructions), Settings, drag-drop / paste / Open With, generating overlay with elapsed time, export |
-| Release tooling | ✅ `scripts/build_app.sh [release]` (ad-hoc sign + notarization recipe), `.github/workflows/ci.yml` |
-| Performance (Release, M5 Pro) | ✅ 1-step: **3.0 s** total warm (2.1 s sampling) from preprocessed image to 531k splats; first run ~7 s incl. weight load |
-| SDF mesh decoder + FlexiCubes (`.glb`) | ⏳ not yet ported |
-| Hosted converted weights | ⏳ currently produced locally by `tools/convert_weights.py` |
+| **Download original checkpoint in-app** | Model Manager → *Download original checkpoint* (from [apple/FLiTo](https://huggingface.co/apple/FLiTo)) → convert with the command Model Manager shows (`tools/convert_weights.py`, needs Python only for this step) |
+| **Convert yourself** | `python tools/convert_weights.py --checkpoint flito_1step.ckpt --out weights/flito_1step` (needs Apple's [ml-flito](https://github.com/apple/ml-flito) reference env; see *Dev setup*) |
+| **Choose a folder** | Model Manager / Settings → *Choose Folder…* to point at any folder of converted model directories (each with `manifest.json` + `*.safetensors`) |
 
-### Build & run the app
+MetalStudio looks for weights in: `$METALSTUDIO_WEIGHTS_DIR`, the folder saved in Settings, then
+`~/Library/Application Support/MetalStudio/weights`.
+
+## Using MetalStudio
+
+- **Import:** drag & drop an image onto the window, paste (⇧⌘V), *Open With* MetalStudio, or ⌘O.
+- **Generate:** ⌘↩. *Remove Background* and *Crop to Subject* are on by default; pick a seed or leave
+  it blank for 42.
+- **Viewport:** drag to orbit, right-drag to pan, scroll/pinch to zoom, ⌘0 resets the camera, ⇧⌘T
+  toggles the turntable. The bottom-center bar has an icon-only **Reset View** button and the glass
+  **Shaded · Clay · Points** switcher.
+- **On-plane controls:** hide the inspector (toolbar button) and the bottom bar reveals
+  **Import · Generate · Export** directly on the 3D plane. With the inspector visible, each action
+  appears exactly once (in the inspector).
+- **Library:** every result is kept in the sidebar; click to reload, right-click to reveal/delete.
+- **Export:** ⌘E saves the current `.ply` wherever you like.
+
+### Models
+
+| Model | Steps | Notes |
+|---|---|---|
+| **FLiTo 1-step** | 1 | MeanFlow-distilled, fastest — the default |
+| **FLiTo 4-step · MF init** | 4 | Euler flow matching, MeanFlow init |
+| **FLiTo 4-step · DMD init** | 4 | Euler flow matching, DMD init |
+| **LiTo FM teacher** | 25 + CFG 3.0 | Heun sampler, highest quality, slow |
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+|---|---|
+| ⌘O | Import image |
+| ⇧⌘V | Paste image from clipboard |
+| ⌘↩ | Generate 3D |
+| ⌘E | Export PLY |
+| ⌘0 | Reset camera |
+| ⇧⌘T | Toggle turntable |
+| ⌘, | Settings |
+
+Dev/automation hooks: `METALSTUDIO_OPEN_IMAGE=<path>`, `METALSTUDIO_AUTOGENERATE=<n>`,
+`METALSTUDIO_SHOW_MODELS=1` (or `=0` to suppress the first-run sheet), `METALSTUDIO_FOCUS=1`
+(both side panels hidden), `METALSTUDIO_VIEWMODE=clay|points`, `METALSTUDIO_WEIGHTS_DIR=<dir>`.
+
+## Performance (Release, M5 Pro, 64 GB)
+
+| Model | Sampling | Total (warm) | Gaussians |
+|---|---|---|---|
+| FLiTo 1-step | 2.1 s | **3.0 s** | ~531k |
+| LiTo FM teacher | — | **140.8 s** | ~255k–531k |
+
+First generation includes weight loading (~+4 s for 1-step). Numbers vary with image and hardware.
+
+## Build from source
 
 ```bash
+brew install xcodegen
 ./scripts/build_app.sh            # Debug build (or: release)
 open build/Build/Products/Debug/MetalStudio.app
 ```
 
-The app looks for converted weights in (in order): `$METALSTUDIO_WEIGHTS_DIR`, the saved folder from
-Settings / Model Manager, `~/Library/Application Support/MetalStudio/weights`, or a `weights/` folder near
-the app bundle (the repo's `weights/` when built with `-derivedDataPath build`). Convert checkpoints with
-`tools/convert_weights.py` first — the in-app **Model Manager** can download the original checkpoints from
-Apple's Hugging Face release and gives you the exact convert command.
+`scripts/build_app.sh release` builds an ad-hoc signed Release app and prints the notarization
+recipe (needs an Apple Developer ID).
 
-Viewport controls: drag to orbit, right-drag to pan, scroll/pinch to zoom, ⌘0 resets the camera,
-⇧⌘T toggles the turntable. Bottom-center bar: icon-only Reset View · Liquid Glass view-mode bubble
-switcher (Shaded · Clay · Points). With the inspector hidden, the bar also reveals Import ·
-Generate · Export on the 3D plane (when panels are visible those actions live only in the inspector).
+### Engine tests
 
-Dev/automation hooks: `METALSTUDIO_OPEN_IMAGE=<path>` imports an image at launch,
-`METALSTUDIO_AUTOGENERATE=<n>` starts generation automatically (n times), `METALSTUDIO_SHOW_MODELS=1`
-opens the Model Manager, `METALSTUDIO_FOCUS=1` launches with both side panels hidden.
+```bash
+cd Packages/FlitoEngine && swift test
+```
+
+12 Swift Testing tests cover the engine. Parity tests against golden fixtures captured from Apple's
+reference MLX pipeline skip automatically when weights/fixtures are absent (e.g. on CI); the
+self-contained tests always run.
+
+### CLI
+
+```bash
+swift run --package-path Packages/FlitoEngine flito-cli info --weights weights/flito_1step
+swift run --package-path Packages/FlitoEngine flito-cli generate \
+    --weights weights/flito_1step --input cutout_518.png --out result.ply --seed 42
+```
+
+### Dev setup (reference env + conversion + golden fixtures)
+
+```bash
+# Apple's reference checkout, used only for dev-time validation (gitignored)
+cd .reference/ml-flito && pixi install -e infer --locked && pixi run --as-is -e infer post-install
+# convert a checkpoint to MLX safetensors
+pixi run --as-is -e infer python ../../tools/convert_weights.py \
+    --checkpoint /path/to/flito_1step.ckpt --out ../../weights/flito_1step
+# capture golden fixtures
+pixi run --as-is -e infer python ../../tools/capture_fixtures.py \
+    --checkpoint /path/to/flito_1step.ckpt --out ../../Fixtures/golden_1step
+```
+
+### Publishing the converted weights (maintainers)
+
+The converted weights are published to Hugging Face as Model Derivatives under Apple's
+research-only license, together with the license text and a modification disclosure
+(`tools/weights_repo/`). Use a **write** token:
+
+```bash
+export HF_TOKEN=hf_...      # write token for the dbdbdb1 account
+python tools/publish_weights.py              # or: --dry-run to preview
+```
+
+The script creates `dbdbdb1/metalstudio-flito-mlx` if needed and uploads the four model folders.
+MetalStudio's in-app download buttons use that repo (`WeightsHost.repoID` in
+`App/MetalStudio/ModelManager.swift`).
 
 ## Repo layout
 
 ```
-project.yml             XcodeGen spec (generates MetalStudio.xcodeproj)
-App/MetalStudio/        SwiftUI macOS 27 app (Liquid Glass)
-Packages/FlitoEngine/   MLX Swift port of Apple's lito.mlx inference path + tests
-Packages/DesignSystem/  Liquid Glass design tokens + components (DESIGN.md)
-Packages/SplatViewport/ MetalSplatter wrapper + orbit camera
-tools/                  dev-only Python: convert_weights.py, capture_fixtures.py, make_icon.py
-Fixtures/               golden fixtures (gitignored, regenerated)
-weights/                converted safetensors (gitignored, regenerated)
-.reference/ml-flito/    Apple's reference checkout (gitignored)
+project.yml                 XcodeGen spec (generates MetalStudio.xcodeproj)
+App/MetalStudio/            SwiftUI macOS 27 app (Liquid Glass, Model Manager, viewport)
+Packages/FlitoEngine/       MLX Swift port of Apple's lito.mlx inference path, tests, flito-cli
+Packages/DesignSystem/      Liquid Glass design tokens + components (see DESIGN.md)
+Packages/SplatViewport/     MetalSplatter wrapper, orbit camera, Shaded / Clay / Points modes
+tools/                      convert_weights.py, publish_weights.py, capture_fixtures.py, make_icon.py
+tools/weights_repo/         README + Apple license for the Hugging Face weights repo
+Docs/screenshots/           Screenshots used in this README
+scripts/build_app.sh        Debug/Release build helper
+Fixtures/, weights/         golden fixtures + converted weights (gitignored, regenerated)
 ```
 
-## Dev setup
+## Status & roadmap
 
-```bash
-# reference env (dev-only; not needed by the app)
-cd .reference/ml-flito && pixi install -e infer --locked && pixi run --as-is -e infer post-install
-# convert a checkpoint to MLX safetensors
-pixi run --as-is -e infer python ../../tools/convert_weights.py \
-    --checkpoint /Users/dblab/Development/hub/apple-flito/flito_1step.ckpt --out ../../weights/flito_1step
-# capture golden fixtures
-pixi run --as-is -e infer python ../../tools/capture_fixtures.py \
-    --checkpoint /Users/dblab/Development/hub/apple-flito/flito_1step.ckpt --out ../../Fixtures/golden_1step
-# Swift tests
-cd Packages/FlitoEngine && swift test
-```
+- [x] Pure-Swift MLX engine: DiT-IMF (1-step, 4-step MF), flow-matching DiT + CFG + Euler/Heun
+      (4-step DMD + teacher), SpatialDINOv2, GaussianDecoderXv, SSLatentDecoder, TRELLIS
+      sparse-structure decoder, Gaussian postprocess, PLY writer
+- [x] Native preprocessing (Vision subject mask, edge decontamination, crop/pad, area resize)
+- [x] macOS 27 Liquid Glass app: studio, library, inspector, settings, Model Manager, export
+- [x] Viewport view modes (Shaded · Clay · Points), orbit/pan/zoom, turntable, Reset View
+- [x] Release tooling, CI, screenshots, MIT license, third-party notices
+- [ ] Publish converted weights to Hugging Face (`tools/publish_weights.py`) — needs a write token
+- [ ] Developer ID signing + notarization (removes the first-launch right-click step; needs an
+      Apple Developer account)
+- [ ] SDF mesh decoder + FlexiCubes (`.glb` export) — not yet ported
+- [ ] Homebrew cask (`brew install --cask metalstudio`)
 
-## Licenses
+## Accessibility
 
-- App code: TBD (open source)
-- FLiTo weights: Apple ML Research Model License — research only, not redistributed here
-- MetalSplatter (planned viewport): MIT · MLX Swift: MIT
+- Every icon-only control has an accessibility label and tooltip (Reset View, viewport, switcher).
+- The view-mode switcher exposes button + selected traits; the inspector rows use radio-style
+  selection traits.
+- Animations respect **Reduce Motion**; glass surfaces sit on `.regular` material over a solid
+  studio backdrop, so **Reduce Transparency** keeps controls legible.
+- All primary actions are reachable from the menu bar with keyboard shortcuts (see table above).
+- Tested with VoiceOver labels; please report any gaps via an issue.
+
+## Licenses & credits
+
+- **MetalStudio source code:** [MIT](LICENSE) © 2026 David Le.
+- **FLiTo / LiTo weights and derivatives:** Apple Machine Learning Research Model License —
+  research purposes only, non-commercial. Not covered by MIT; not bundled here.
+- **Third-party packages:** MetalSplatter (MIT), MLX Swift (MIT), spz-swift (MIT),
+  swift-numerics (Apache-2.0), swift-argument-parser (Apache-2.0). See
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+- Original research: Apple's FLiTo / LiTo ([apple/ml-flito](https://github.com/apple/ml-flito),
+  [apple/FLiTo](https://huggingface.co/apple/FLiTo)). Not affiliated with Apple Inc.

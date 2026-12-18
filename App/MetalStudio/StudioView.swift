@@ -109,7 +109,27 @@ struct EmptyStudioView: View {
                         .multilineTextAlignment(.center)
                         .lineSpacing(3)
                 }
-                if !controlsOnPlane {
+                if model.models.isEmpty {
+                    VStack(spacing: 8) {
+                        Button { model.showModelManager = true } label: {
+                            Label("Set Up Models…", systemImage: "arrow.down.circle")
+                                .padding(.horizontal, 8)
+                        }
+                        .buttonStyle(.glassProminent)
+                        .controlSize(.large)
+                        Text("Download the FLiTo weights (research use only) to start generating 3D.")
+                            .font(.caption)
+                            .foregroundStyle(.tertiary)
+                    }
+                    if !controlsOnPlane {
+                        Button { model.importImagePanel() } label: {
+                            Label("Choose Image…", systemImage: "photo.on.rectangle")
+                        }
+                        .buttonStyle(.glass)
+                        .controlSize(.large)
+                        .keyboardShortcut("o", modifiers: .command)
+                    }
+                } else if !controlsOnPlane {
                     Button { model.importImagePanel() } label: {
                         Label("Choose Image…", systemImage: "photo.on.rectangle")
                             .padding(.horizontal, 8)

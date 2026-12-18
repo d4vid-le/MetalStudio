@@ -13,6 +13,7 @@ struct LibrarySidebar: View {
                 } description: {
                     Text("Every result you generate is saved here with its PLY.")
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 List(selection: $model.selectedLibraryID) {
                     Section("Generations") {
@@ -33,6 +34,9 @@ struct LibrarySidebar: View {
                 .listStyle(.sidebar)
             }
         }
+        // Fill the sidebar so the bottom-pinned "Models & Settings" link stays at the window's
+        // bottom edge even when the library is empty (ContentUnavailableView is intrinsically sized).
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .onChange(of: model.selectedLibraryID) { _, newValue in
             if let id = newValue { model.selectLibraryItem(id) }
         }
@@ -47,7 +51,7 @@ struct LibrarySidebar: View {
                 Spacer()
             }
             .padding(.horizontal, 14)
-            .padding(.vertical, 8)
+            .padding(.vertical, 10)
         }
     }
 }

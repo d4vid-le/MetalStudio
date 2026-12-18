@@ -60,6 +60,8 @@ final class AppModel {
     var engineStatus: EngineStatus = .idle
     @ObservationIgnored private var pipeline: FlitoPipeline?
     @ObservationIgnored private var loadedModelID: String?
+    /// Persistent so downloads keep running when the Model Manager sheet closes.
+    @ObservationIgnored var modelDownloader: ModelDownloadCenter?
 
     // MARK: Input
     var inputImage: CGImage?
@@ -103,6 +105,11 @@ final class AppModel {
         self.weightsRoot = Self.discoverWeightsRoot(appSupport: support)
         loadLibrary()
         rescanModels()
+        let center = ModelDownloadCenter(
+            checkpointsDir: support.appendingPathComponent("checkpoints", isDirectory: true),
+            weightsRoot: weightsRoot)
+        self.modelDownloader = center
+        center.onWeightsInstalled = { [weak self] in self?.rescanModels() }
         if let saved = UserDefaults.standard.string(forKey: "selectedModelID"), models.contains(where: { $0.id == saved }) {
             self.selectedModelID = saved
         } else {
@@ -151,6 +158,7 @@ final class AppModel {
             for dir in items {
                 let manifestURL = dir.appendingPathComponent("manifest.json")
                 guard fm.fileExists(atPath: manifestURL.path),
+                      Self.requiredWeightFiles.allSatisfy({ fm.fileExists(atPath: dir.appendingPathComponent($0).path) }),
                       let manifest = try? FlitoManifest.load(from: manifestURL) else { continue }
                 let id = dir.lastPathComponent
                 let meta = Self.modelMetadata(id: id, manifest: manifest)
@@ -169,6 +177,15 @@ final class AppModel {
             selectedModelID = models.first?.id
         }
     }
+
+    /// Every converted FLiTo model needs these files next to `manifest.json`; a partial download is ignored.
+    static let requiredWeightFiles = [
+        "velocity_estimator.safetensors",
+        "spatial_dino.safetensors",
+        "gaussian_decoder.safetensors",
+        "voxel_decoder.safetensors",
+        "sparse_structure_decoder.safetensors",
+    ]
 
     static func modelMetadata(id: String, manifest: FlitoManifest) -> (name: String, tagline: String, details: String) {
         switch id {
@@ -197,6 +214,7 @@ final class AppModel {
 
     func setWeightsRoot(_ url: URL) {
         weightsRoot = url
+        modelDownloader?.weightsRoot = url
         UserDefaults.standard.set(url.path, forKey: "weightsRoot")
         pipeline = nil
         loadedModelID = nil
@@ -241,7 +259,11 @@ final class AppModel {
         if let path = env["METALSTUDIO_OPEN_IMAGE"] {
             importImage(url: URL(fileURLWithPath: path))
         }
-        if env["METALSTUDIO_SHOW_MODELS"] == "1" { showModelManager = true }
+        // First run with no weights installed: open Model Manager so setup is one click away.
+        // `METALSTUDIO_SHOW_MODELS=0` suppresses it (dev/screenshot hook).
+        if env["METALSTUDIO_SHOW_MODELS"] == "1" || (models.isEmpty && env["METALSTUDIO_SHOW_MODELS"] != "0") {
+            showModelManager = true
+        }
         if let vm = env["METALSTUDIO_VIEWMODE"], let mode = SplatViewMode(rawValue: vm) { viewMode = mode }
         if let count = Int(env["METALSTUDIO_AUTOGENERATE"] ?? ""), count > 0, inputImage != nil, !isGenerating {
             Task {

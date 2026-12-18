@@ -22,7 +22,7 @@ struct SettingsView: View {
                     Button("Reveal in Finder") { NSWorkspace.shared.open(model.weightsRoot) }
                 }
                 if model.models.isEmpty {
-                    Text("No converted models found. Convert checkpoints with tools/convert_weights.py and place the output folders here (each with a manifest.json and *.safetensors files).")
+                    Text("No converted models found. Open Model Manager (⌘, → Models, or Inspector → Set Up Models…) to download ready-to-use weights, or convert checkpoints with tools/convert_weights.py and place the output folders here.")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 } else {
@@ -44,7 +44,7 @@ struct SettingsView: View {
             }
 
             Section {
-                LabeledContent("Version") { Text("MetalStudio \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.1.0")") }
+                LabeledContent("Version") { Text("MetalStudio \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1.0.0")") }
                 LabeledContent("Engine") { Text("FlitoEngine \(FlitoEngine.version) · MLX Swift · \(FlitoEngine.deviceDescription)") }
                 Text("FLiTo weights and derivatives are licensed under Apple's Machine Learning Research Model License — research purposes only, non-commercial. MetalStudio is an independent open-source research tool and is not affiliated with Apple.")
                     .font(.caption)

@@ -49,7 +49,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: studio.metal.MetalStudio
         PRODUCT_NAME: MetalStudio
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: "0.1.0"
+        MARKETING_VERSION: "1.0.0"
         CURRENT_PROJECT_VERSION: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
@@ -59,8 +59,10 @@ targets:
       path: App/MetalStudio/Info.plist
       properties:
         CFBundleDisplayName: MetalStudio
+        CFBundleShortVersionString: "$(MARKETING_VERSION)"
+        CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
         LSApplicationCategoryType: public.app-category.graphics-design
-        NSHumanReadableCopyright: "Research use only. FLiTo weights are licensed under the Apple Machine Learning Research Model License."
+        NSHumanReadableCopyright: "© 2026 David Le. MetalStudio source code is MIT-licensed. FLiTo weights and derivatives are research use only under Apple's Machine Learning Research Model License."
         CFBundleDocumentTypes:
           - CFBundleTypeName: Image
             CFBundleTypeRole: Viewer

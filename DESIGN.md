@@ -49,8 +49,9 @@ components in `Components.swift`. This document maps every token to its HIG rule
 - `GlassChip` — `.glassEffect(.regular.interactive(), in: .capsule)` label chip.
 - `StatCell`, `StageSectionHeader` — inspector typography helpers.
 - `MotionGate` — Reduce Motion gate.
-- App-level: `FloatingControlBar` (Import · Generate · Reset View · Export), `InputChip`, `ResultChip`,
-  `GeneratingOverlay` (`.glassEffect(.regular, in: .rect(cornerRadius: 26))`), `EmptyStudioView`.
+- App-level: `BottomBar` (single glass row), `ViewModeSwitcher` (glass capsule + sliding fill thumb),
+  `GeneratingOverlay` (`.glassEffect(.regular, in: .rect(cornerRadius: 26))`), `EmptyStudioView`
+  (shows *Set Up Models…* when no weights are installed; Model Manager opens automatically on first run).
 
 ## Viewport bottom bar (2026-12 refinement)
 

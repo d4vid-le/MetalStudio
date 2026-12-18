@@ -9,6 +9,12 @@ struct InspectorView: View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 12) {
+                    if model.models.isEmpty {
+                        Text("No models installed yet. Download the ready-to-use FLiTo weights (research use only) or choose a folder of converted weights.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     ForEach(model.models) { m in
                         Button {
                             model.selectedModelID = m.id
@@ -36,7 +42,7 @@ struct InspectorView: View {
                     Circle().fill(statusColor).frame(width: 7, height: 7)
                     Text(statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
                     Spacer(minLength: 8)
-                    Button("Manage Models…") { model.showModelManager = true }
+                    Button(model.models.isEmpty ? "Set Up Models…" : "Manage Models…") { model.showModelManager = true }
                         .controlSize(.small)
                 }
             } header: {

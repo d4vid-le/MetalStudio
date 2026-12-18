@@ -31,3 +31,6 @@ weights/
 build/
 *.xcuserstate
 xcuserdata/
+
+# Packaged release artifacts
+dist/

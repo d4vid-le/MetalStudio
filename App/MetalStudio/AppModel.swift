@@ -241,10 +241,13 @@ final class AppModel {
             importImage(url: URL(fileURLWithPath: path))
         }
         if env["METALSTUDIO_SHOW_MODELS"] == "1" { showModelManager = true }
-        if env["METALSTUDIO_AUTOGENERATE"] == "1", inputImage != nil, !isGenerating {
+        if let count = Int(env["METALSTUDIO_AUTOGENERATE"] ?? ""), count > 0, inputImage != nil, !isGenerating {
             Task {
-                try? await Task.sleep(for: .milliseconds(700))
-                generate()
+                for i in 0..<count {
+                    try? await Task.sleep(for: .milliseconds(i == 0 ? 700 : 3500))
+                    generate()
+                    while isGenerating { try? await Task.sleep(for: .milliseconds(150)) }
+                }
             }
         }
     }

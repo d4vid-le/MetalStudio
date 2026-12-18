@@ -6,7 +6,7 @@ struct MetalStudioApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
-        WindowGroup {
+        Window("MetalStudio", id: "main") {
             RootView()
                 .environment(model)
                 .preferredColorScheme(.dark)

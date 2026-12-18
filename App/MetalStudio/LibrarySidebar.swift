@@ -84,5 +84,8 @@ struct LibraryRow: View {
             }
         }
         .padding(.vertical, 2)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(item.modelName), \(item.gaussians) splats, \(item.date.formatted(.relative(presentation: .named)))")
+        .accessibilityAddTraits(.isButton)
     }
 }

@@ -26,6 +26,7 @@ Milestones **M0–M5 polish (v0.1)** — native macOS 27 app running the pure-Sw
 | SplatViewport (`Packages/SplatViewport`) | ✅ MetalSplatter 1.0.1 wrapper, orbit/zoom camera, transparent over the window's studio backdrop |
 | MetalStudio app (`App/MetalStudio`) | ✅ Studio, Library sidebar (PLY reload), Inspector, Model Manager (HF checkpoint download + convert instructions), Settings, drag-drop / paste / Open With, generating overlay with elapsed time, export |
 | Release tooling | ✅ `scripts/build_app.sh [release]` (ad-hoc sign + notarization recipe), `.github/workflows/ci.yml` |
+| Performance (Release, M5 Pro) | ✅ 1-step: **3.0 s** total warm (2.1 s sampling) from preprocessed image to 531k splats; first run ~7 s incl. weight load |
 | SDF mesh decoder + FlexiCubes (`.glb`) | ⏳ not yet ported |
 | Hosted converted weights | ⏳ currently produced locally by `tools/convert_weights.py` |
 

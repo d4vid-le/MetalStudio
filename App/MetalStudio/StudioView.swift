@@ -14,6 +14,7 @@ struct StudioView: View {
             // inspector float over the same scene (macOS 27 edge-to-edge Liquid Glass).
             SplatViewportView(source: model.splatSource, autoRotate: model.autoRotate, resetToken: model.resetToken)
                 .ignoresSafeArea()
+                .accessibilityLabel(model.hasResult ? "3D viewport with \(model.lastGaussians) gaussian splats" : "3D viewport, empty")
             if !model.hasResult && !model.isGenerating {
                 EmptyStudioView(isDropTargeted: isDropTargeted)
                     .transition(.opacity)
@@ -43,6 +44,7 @@ struct StudioView: View {
                     .glassEffect(.regular, in: .capsule)
                 }
                 .allowsHitTesting(false)
+                .accessibilityHidden(true)
                 .transition(.opacity)
             }
         }

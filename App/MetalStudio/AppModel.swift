@@ -264,6 +264,17 @@ final class AppModel {
         if env["METALSTUDIO_SHOW_MODELS"] == "1" || (models.isEmpty && env["METALSTUDIO_SHOW_MODELS"] != "0") {
             showModelManager = true
         }
+        // Screenshot/QA hooks: pick a library item (UUID prefix) and a model without persisting the choice.
+        if let mid = env["METALSTUDIO_SELECT_MODEL"], models.contains(where: { $0.id == mid }) {
+            let saved = UserDefaults.standard.string(forKey: "selectedModelID")
+            selectedModelID = mid
+            UserDefaults.standard.set(saved, forKey: "selectedModelID")
+        }
+        if let prefix = env["METALSTUDIO_SELECT"]?.uppercased(),
+           let item = library.first(where: { $0.id.uuidString.hasPrefix(prefix) }) {
+            selectedLibraryID = item.id
+            selectLibraryItem(item.id)
+        }
         if let vm = env["METALSTUDIO_VIEWMODE"], let mode = SplatViewMode(rawValue: vm) { viewMode = mode }
         if let count = Int(env["METALSTUDIO_AUTOGENERATE"] ?? ""), count > 0, inputImage != nil, !isGenerating {
             Task {

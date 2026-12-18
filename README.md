@@ -4,7 +4,10 @@
 MetalStudio runs Apple's FLiTo image-to-3D Gaussian-splatting models entirely on-device in Swift.
 No Python at runtime, no cloud, no uploads.
 
-![MetalStudio — Shaded view with the Liquid Glass view-mode switcher](Docs/screenshots/studio-result.png)
+![MetalStudio — FLiTo 4-step · DMD init result in Shaded view with the Liquid Glass view-mode switcher](Docs/screenshots/studio-result.png)
+
+<sub>Shown: **FLiTo 4-step · DMD init** on the T-pose photo (230,592 splats, 5.8 s). All screenshots in this
+README use the DMD model.</sub>
 
 > **Research use only.** FLiTo weights and derivatives are licensed under Apple's
 > [Machine Learning Research Model License](tools/weights_repo/LICENSE_APPLE_ML_RESEARCH_MODEL_LICENSE.txt)
@@ -116,13 +119,16 @@ MetalStudio looks for weights in: `$METALSTUDIO_WEIGHTS_DIR`, the folder saved i
 
 Dev/automation hooks: `METALSTUDIO_OPEN_IMAGE=<path>`, `METALSTUDIO_AUTOGENERATE=<n>`,
 `METALSTUDIO_SHOW_MODELS=1` (or `=0` to suppress the first-run sheet), `METALSTUDIO_FOCUS=1`
-(both side panels hidden), `METALSTUDIO_VIEWMODE=clay|points`, `METALSTUDIO_WEIGHTS_DIR=<dir>`.
+(both side panels hidden), `METALSTUDIO_VIEWMODE=clay|points`, `METALSTUDIO_SELECT=<item-uuid-prefix>`
+(select a library result at launch), `METALSTUDIO_SELECT_MODEL=<model-id>` (select a model without
+persisting it), `METALSTUDIO_WEIGHTS_DIR=<dir>`.
 
 ## Performance (Release, M5 Pro, 64 GB)
 
 | Model | Sampling | Total (warm) | Gaussians |
 |---|---|---|---|
 | FLiTo 1-step | 2.1 s | **3.0 s** | ~531k |
+| FLiTo 4-step · DMD init | 5.3 s | **5.8 s** | ~230k |
 | LiTo FM teacher | — | **140.8 s** | ~255k–531k |
 
 First generation includes weight loading (~+4 s for 1-step). Numbers vary with image and hardware.

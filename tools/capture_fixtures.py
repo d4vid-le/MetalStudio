@@ -151,6 +151,12 @@ def main():
     use_ema = recipe.get("use_ema", True)
     num_latent, dim_latent = m.num_latent, m.dim_latent
 
+    # Warm-build the MLX model first: nn.Linear weight init consumes the global MLX RNG stream.
+    # Building before seeding makes the in-function x0 draw identical to the saved x0 below.
+    _ = m._get_or_build_mlx_model(
+        use_ema=use_ema, mlx_compute_dtype="float16", compile_mode="none",
+        ode_method=None, use_cfg=(engine != "imf" and cfg_scale > 1.0),
+    )
     mx.random.seed(args.seed)
     x0 = mx.random.normal((1, num_latent, dim_latent))
     mx.eval(x0)

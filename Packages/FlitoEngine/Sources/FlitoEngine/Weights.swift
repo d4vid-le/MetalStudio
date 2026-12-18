@@ -89,6 +89,12 @@ public struct FlitoManifest: Codable, Sendable {
         public var arch: GaussianDecoderConfig
     }
 
+    public var voxelDecoder: VoxelDecoderEntry
+
+    public struct VoxelDecoderEntry: Codable, Sendable {
+        public var arch: VoxelDecoderConfig
+    }
+
     public struct VelocityEstimator: Codable, Sendable {
         public var usesEma: Bool
         public var arch: Arch
@@ -141,6 +147,8 @@ public struct FlitoManifest: Codable, Sendable {
 
     public static func load(from url: URL) throws -> FlitoManifest {
         let data = try Data(contentsOf: url)
-        return try JSONDecoder().decode(FlitoManifest.self, from: data)
+        let dec = JSONDecoder()
+        dec.keyDecodingStrategy = .convertFromSnakeCase
+        return try dec.decode(FlitoManifest.self, from: data)
     }
 }

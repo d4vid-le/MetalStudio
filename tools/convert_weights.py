@@ -137,9 +137,13 @@ def main():
         print(f"[convert] {name}: {len(flat)} tensors, {n/1e6:.1f}M params")
         return flat
 
-    def save_torch_state(name, module):
+    def save_torch_state(name, module, key_remap=None):
         sd = {}
         for k, v in module.state_dict().items():
+            if key_remap is not None:
+                for a, b in key_remap.items():
+                    if k.startswith(a):
+                        k = b + k[len(a):]
             sd[k] = mx.array(v.detach().float().cpu().numpy())
         path = os.path.join(out_dir, name)
         mx.save_safetensors(path, sd)
@@ -312,7 +316,23 @@ def main():
     # ---- voxel decoder (SSLatentDecoder, PyTorch) ------------------------------
     vd = st.voxel_decoder
     save_torch_state("voxel_decoder.safetensors", vd)
+    _vcfg = getattr(st, "voxel_decoder_config", None) or {}
+    _vp = (_vcfg.get("params", {}) if isinstance(_vcfg, dict) else {}) or {}
     manifest["voxel_decoder"] = {
+        "arch": {
+            "num_blocks": int(_vp.get("num_blocks", 4)),
+            "dim_latent": int(vd.dim_latent),
+            "res_ss_latent": int(vd.res_ss_latent),
+            "dim_ss_latent": int(vd.dim_ss_latent),
+            "dim_perceiver": int(_vp.get("dim_perceiver", 512)),
+            "dim_qkv": int(_vp.get("dim_qkv", 1024)),
+            "num_self_attn": int(_vp.get("num_self_attn", 2)),
+            "num_self_heads": int(_vp.get("num_self_heads", 8)),
+            "num_cross_heads": int(_vp.get("num_cross_heads", 8)),
+            "use_rmsnorm": bool(_vp.get("use_rmsnorm", True)),
+            "mlp_ratio": float(_vp.get("mlp_ratio", 4)),
+            "dim_input_linear": int(vd.dim_input_linear),
+        },
         "torch_class": type(vd).__name__,
         "attrs": safe_jsonable({k: getattr(vd, k) for k in dir(vd)
                                 if not k.startswith("_") and isinstance(getattr(vd, k, None), (int, float, bool, str))}),
@@ -322,7 +342,10 @@ def main():
     # ---- TRELLIS sparse structure decoder -------------------------------------
     try:
         ssd = st.voxel_ss_pipeline.models["sparse_structure_decoder"]
-        save_torch_state("sparse_structure_decoder.safetensors", ssd)
+        # Normalize the torch Sequential's numeric keys so Swift Module key paths are stable:
+        #   out_layer.0.* -> out_layer.norm.*, out_layer.2.* -> out_layer.conv.*
+        save_torch_state("sparse_structure_decoder.safetensors", ssd,
+                         key_remap={"out_layer.0.": "out_layer.norm.", "out_layer.2.": "out_layer.conv."})
         manifest["sparse_structure_decoder"] = {
             "torch_class": type(ssd).__name__,
             "repr": repr(ssd)[:4000],

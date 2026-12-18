@@ -8,18 +8,19 @@ Native macOS 27 app for FLiTo image-to-3D generation — pure Swift + MLX Swift,
 
 ## Status
 
-Milestone **M1** — pure-Swift engine runs end to end (1-step / 4-step MF-init IMF engine).
+Milestone **M1 complete** — pure-Swift engine (no Python at runtime) runs all three fast generators end to end.
 
 | Piece | Status |
 |---|---|
-| DiT-IMF velocity model (`FlitoEngine`) | ✅ cos 0.99997 vs reference golden |
+| DiT-IMF velocity model (`flito_1step`, `flito_4step_mfinit`) | ✅ cos 0.99997 vs reference golden |
+| Flow-matching DiT + CFG + Euler/Heun (`flito_4step_dmdinit`) | ✅ end-to-end cos 0.9915 (4 fp16 Euler steps) |
 | SpatialDinov2 + DINOv2 conditioning | ✅ cos 0.999986 |
 | GaussianDecoderXv + voxelized attention + postprocess | ✅ xyz cos 1.0, all params 0.9999+ |
 | Voxel decoder (SSLatentDecoder) + TRELLIS sparse-structure decoder | ✅ occ logits cos 0.999997 |
-| End-to-end pipeline + PLY writer (`flito-cli generate`) | ✅ ~5.9 s (debug) on M5 Pro, PLY byte layout matches reference |
-| Flow-matching DiT (`flito_4step_dmdinit`, teacher) | ⏳ next |
-| Native preprocessing (Vision mask, crop, resize) | ⏳ next |
-| DesignSystem · App (SwiftUI, Liquid Glass) · MetalSplatter viewport | ⏳ |
+| End-to-end pipeline + PLY writer (`flito-cli generate`) | ✅ ~5.9 s (1-step, debug build) on M5 Pro, PLY byte layout matches reference |
+| Native preprocessing (Vision mask, crop, resize) | ⏳ next (M2) |
+| DesignSystem · App (SwiftUI, macOS 27, Liquid Glass) · MetalSplatter viewport · Library | ⏳ next (M3–M4) |
+| SDF mesh decoder + FlexiCubes | ⏳ later (M5) |
 
 ## Repo layout
 

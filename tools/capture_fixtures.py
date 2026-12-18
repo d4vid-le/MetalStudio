@@ -219,12 +219,13 @@ def main():
             drop = mx.concatenate([mx.zeros((1,), dtype=mx.bool_), mx.ones((1,), dtype=mx.bool_)])
         else:
             xx, cc, drop = x16, cond16, None
-        velocity = mlx_model(
-            tokens=xx, t=mx.broadcast_to(ts[0], (xx.shape[0],)).astype(mx.float16),
-            cond=cc, cfg_scale=cfg_scale, cond_drop_ids=drop,
-        ).astype(mx.float32)
+        t0_arr = mx.broadcast_to(ts[0], (xx.shape[0],)).astype(mx.float16)
         if use_cfg:
-            velocity = velocity[:1]
+            velocity = mlx_model.forward_with_cfg(
+                tokens=xx, t=t0_arr, cond=cc, cfg_scale=cfg_scale, cond_drop_ids=drop
+            ).astype(mx.float32)[:1]
+        else:
+            velocity = mlx_model(tokens=xx, t=t0_arr, cond=cc, cond_drop_ids=None).astype(mx.float32)
     mx.eval(velocity)
     print(f"[capture] DiT forward in {time.time() - t0:.2f}s, velocity {velocity.shape}")
 

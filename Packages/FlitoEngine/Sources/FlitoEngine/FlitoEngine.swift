@@ -6,7 +6,7 @@ import MLX
 /// Pure Swift + MLX Swift port of the MLX inference path in Apple's
 /// `ml-flito` (research use only; see LICENSE_MODEL).
 public enum FlitoEngine {
-    public static let version = "0.1.0-dev"
+    public static let version = "0.2.0-dev"
 
     /// Human-readable description of the MLX device the engine will use.
     public static var deviceDescription: String {

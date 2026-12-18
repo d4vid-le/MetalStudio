@@ -23,10 +23,15 @@ public enum FlitoError: Error, CustomStringConvertible {
     case badInputShape([Int])
     public var description: String {
         switch self {
-        case .unsupportedEngine(let e): return "unsupported sampler engine '\(e)' (IMF ported so far)"
+        case .unsupportedEngine(let e): return "unsupported sampler engine '\(e)'"
         case .badInputShape(let s): return "expected RGBA input of shape (518, 518, 4), got \(s)"
         }
     }
+}
+
+enum VelocityEngine {
+    case imf(MultiHeadFullSelfDiffusionTransformer)
+    case fm(DiffusionTransformer)
 }
 
 /// End-to-end native FLiTo image-to-3D pipeline (pure Swift + MLX Swift).
@@ -35,7 +40,7 @@ public final class FlitoPipeline {
     public let weightsDir: URL
 
     let spatialDino: MLXSpatialDinov2
-    let velocityModel: MultiHeadFullSelfDiffusionTransformer
+    let velocityEngine: VelocityEngine
     let gaussianDecoder: MLXGaussianDecoderXv
     let voxelDecoder: SSLatentDecoder
     let sparseStructureDecoder: SparseStructureDecoder
@@ -45,40 +50,62 @@ public final class FlitoPipeline {
         self.weightsDir = weightsDir
         let manifest = try FlitoManifest.load(from: weightsDir.appendingPathComponent("manifest.json"))
         self.manifest = manifest
-        guard manifest.recipe.engine == "imf" else {
-            throw FlitoError.unsupportedEngine(manifest.recipe.engine)
-        }
 
         // Spatial DINO (fp32)
         self.spatialDino = MLXSpatialDinov2(manifest.spatialDino.arch)
         try WeightLoader.load(spatialDino, from: weightsDir.appendingPathComponent("spatial_dino.safetensors"))
 
-        // Velocity estimator (DiT-IMF), fp16 compute like Apple's MLX path
+        // Velocity estimator (fp16 compute like Apple's MLX path)
         let arch = manifest.velocityEstimator.arch
-        var cfg = DiTIMFConfig()
-        cfg.numLatent = arch.numLatent
-        cfg.dimLatent = arch.dimLatent
-        cfg.dimHidden = arch.dimHidden
-        cfg.dimCondToken = arch.dimCondToken
-        cfg.patchSize = arch.patchSize
-        cfg.numSelfHeads = arch.numSelfHeads
-        cfg.useRmsnorm = arch.useRmsnorm ?? true
-        cfg.useSwiglu = arch.useSwiglu ?? true
-        cfg.mlpRatio = arch.mlpRatio ?? 4.0
-        cfg.dimOutput = arch.dimOutput ?? arch.dimLatent
-        cfg.numTimeStartTokens = arch.numTimeStartTokens ?? 0
-        cfg.numTimeEndTokens = arch.numTimeEndTokens ?? 0
-        cfg.numTimeDeltaTokens = arch.numTimeDeltaTokens ?? 0
-        cfg.numCfgScaleTokens = arch.numCfgScaleTokens ?? 0
-        cfg.numCfgStartTimeTokens = arch.numCfgStartTimeTokens ?? 0
-        cfg.numCfgEndTimeTokens = arch.numCfgEndTimeTokens ?? 0
-        cfg.numSharedBlocks = arch.numSharedBlocks ?? 30
-        cfg.numModalityBlocks = arch.numModalityBlocks ?? 0
-        cfg.numModalities = arch.numModalities ?? 1
-        let vel = MultiHeadFullSelfDiffusionTransformer(cfg)
-        try WeightLoader.load(vel, from: weightsDir.appendingPathComponent("velocity_estimator.safetensors"))
-        WeightLoader.cast(vel, to: .float16)
-        self.velocityModel = vel
+        switch manifest.recipe.engine {
+        case "imf":
+            var cfg = DiTIMFConfig()
+            cfg.numLatent = arch.numLatent
+            cfg.dimLatent = arch.dimLatent
+            cfg.dimHidden = arch.dimHidden
+            cfg.dimCondToken = arch.dimCondToken
+            cfg.patchSize = arch.patchSize
+            cfg.numSelfHeads = arch.numSelfHeads
+            cfg.useRmsnorm = arch.useRmsnorm ?? true
+            cfg.useSwiglu = arch.useSwiglu ?? true
+            cfg.mlpRatio = arch.mlpRatio ?? 4.0
+            cfg.dimOutput = arch.dimOutput ?? arch.dimLatent
+            cfg.numTimeStartTokens = arch.numTimeStartTokens ?? 0
+            cfg.numTimeEndTokens = arch.numTimeEndTokens ?? 0
+            cfg.numTimeDeltaTokens = arch.numTimeDeltaTokens ?? 0
+            cfg.numCfgScaleTokens = arch.numCfgScaleTokens ?? 0
+            cfg.numCfgStartTimeTokens = arch.numCfgStartTimeTokens ?? 0
+            cfg.numCfgEndTimeTokens = arch.numCfgEndTimeTokens ?? 0
+            cfg.numSharedBlocks = arch.numSharedBlocks ?? 30
+            cfg.numModalityBlocks = arch.numModalityBlocks ?? 0
+            cfg.numModalities = arch.numModalities ?? 1
+            let vel = MultiHeadFullSelfDiffusionTransformer(cfg)
+            try WeightLoader.load(vel, from: weightsDir.appendingPathComponent("velocity_estimator.safetensors"))
+            WeightLoader.cast(vel, to: .float16)
+            self.velocityEngine = .imf(vel)
+        case "fm":
+            var cfg = DiTFMConfig()
+            cfg.numLatent = arch.numLatent
+            cfg.dimLatent = arch.dimLatent
+            cfg.dimHidden = arch.dimHidden
+            cfg.dimCondToken = arch.dimCondToken
+            cfg.patchSize = arch.patchSize
+            cfg.numBlocks = arch.numBlocks ?? 28
+            cfg.numSelfHeads = arch.numSelfHeads
+            cfg.useRmsnorm = arch.useRmsnorm ?? true
+            cfg.useSwiglu = arch.useSwiglu ?? true
+            cfg.mlpRatio = arch.mlpRatio ?? 4.0
+            cfg.dimOutput = arch.dimOutput ?? arch.dimLatent
+            cfg.fourierEmbed = arch.fourierEmbed
+            cfg.hasPosProj = arch.hasPosProj ?? false
+            cfg.initPosEmbDim = arch.initPosEmbDim
+            let vel = DiffusionTransformer(cfg)
+            try WeightLoader.load(vel, from: weightsDir.appendingPathComponent("velocity_estimator.safetensors"))
+            WeightLoader.cast(vel, to: .float16)
+            self.velocityEngine = .fm(vel)
+        default:
+            throw FlitoError.unsupportedEngine(manifest.recipe.engine)
+        }
 
         // Gaussian decoder (fp32)
         self.gaussianDecoder = MLXGaussianDecoderXv(manifest.gaussianDecoder.arch)
@@ -99,38 +126,87 @@ public final class FlitoPipeline {
         let premult = rgb * alpha
         let rgbNCHW = premult.expandedDimensions(axis: 0).transposed(0, 3, 1, 2)  // (1,3,518,518)
         let alphaNCHW = alpha.expandedDimensions(axis: 0).transposed(0, 3, 1, 2)  // (1,1,518,518)
-        var condTokens = spatialDino(premultipliedRGB: rgbNCHW, alpha: alphaNCHW)  // (1, 1374, 5120) fp32
+        let condTokens = spatialDino(premultipliedRGB: rgbNCHW, alpha: alphaNCHW)  // (1, 1374, 5120) fp32
         eval(condTokens)
         timings.conditioning = Date().timeIntervalSince(t0)
 
-        // Sampling (IMF / MeanFlow Euler loop)
         let t1 = Date()
         let latentCfg = manifest.latent
         let steps = manifest.recipe.steps
         let cfgScale = manifest.recipe.cfgScale
+        let method = manifest.recipe.method
         let b = 1
-        MLX.seed(seed)
-        var x = MLX.normal([b, latentCfg.numLatent, latentCfg.dimLatent])
-        let cond16 = condTokens.asType(.float16)
-        let tsArr: [Float] = linspace(latentCfg.tEps, Float(1.0), count: steps + 1).asArray(Float.self)
-        let cfgScaleArr = full([b], values: MLXArray(cfgScale))
-        let cfgStartArr = full([b], values: MLXArray(Float(0.0)))
-        let cfgEndArr = full([b], values: MLXArray(Float(1.0)))
+        let latent: MLXArray
 
-        for i in 0..<steps {
-            let tStart = MLXArray(Array(repeating: tsArr[i], count: b)).asType(.float16)
-            let tEnd = MLXArray(Array(repeating: tsArr[i + 1], count: b)).asType(.float16)
-            let outs = velocityModel(
-                tokens: x.asType(.float16), tStart: tStart, tEnd: tEnd,
-                cfgScale: cfgScaleArr, cfgStartTime: cfgStartArr, cfgEndTime: cfgEndArr,
-                cond: cond16, condDropMask: nil, modalityIdxs: [0])
-            let u = outs[0].asType(.float32)
-            let h = (tEnd - tStart).asType(.float32).reshaped(b, 1, 1)
-            x = x + h * u
-            eval(x)
+        switch velocityEngine {
+        case .imf(let model):
+            // MeanFlow Euler loop (inference_sample_latent_imf_mlx)
+            MLX.seed(seed)
+            var x = MLX.normal([b, latentCfg.numLatent, latentCfg.dimLatent])
+            let cond16 = condTokens.asType(.float16)
+            let tsArr: [Float] = linspace(latentCfg.tEps, Float(1.0), count: steps + 1).asArray(Float.self)
+            let cfgScaleArr = full([b], values: MLXArray(cfgScale))
+            let cfgStartArr = full([b], values: MLXArray(Float(0.0)))
+            let cfgEndArr = full([b], values: MLXArray(Float(1.0)))
+            for i in 0..<steps {
+                let tStart = MLXArray(Array(repeating: tsArr[i], count: b)).asType(.float16)
+                let tEnd = MLXArray(Array(repeating: tsArr[i + 1], count: b)).asType(.float16)
+                let outs = model(
+                    tokens: x.asType(.float16), tStart: tStart, tEnd: tEnd,
+                    cfgScale: cfgScaleArr, cfgStartTime: cfgStartArr, cfgEndTime: cfgEndArr,
+                    cond: cond16, condDropMask: nil, modalityIdxs: [0])
+                let u = outs[0].asType(.float32)
+                let h = (tEnd - tStart).asType(.float32).reshaped(b, 1, 1)
+                x = x + h * u
+                eval(x)
+            }
+            latent = x * latentCfg.latentStd + latentCfg.latentMean
+
+        case .fm(let model):
+            // Flow-matching ODE loop (inference_sample_latent_mlx): euler or heun
+            let useCfg = cfgScale > 1.0
+            MLX.seed(seed)
+            var x = MLX.normal([b, latentCfg.numLatent, latentCfg.dimLatent])
+            var condIn = condTokens.asType(.float16)
+            var dropIds: MLXArray? = nil
+            if useCfg {
+                x = concatenated([x, x], axis: 0)
+                condIn = concatenated([condIn, condIn], axis: 0)
+                dropIds = MLXArray([Bool](repeating: false, count: b) + [Bool](repeating: true, count: b))
+            }
+            let bb = x.shape[0]
+            let tsArr: [Float] = linspace(latentCfg.tEps, Float(1.0), count: steps + 1).asArray(Float.self)
+            func velocity(_ tVal: Float, _ xVal: MLXArray) -> MLXArray {
+                let tArr = MLXArray(Array(repeating: tVal, count: bb)).asType(.float16)
+                if useCfg {
+                    return model.forwardWithCFG(
+                        xVal.asType(.float16), t: tArr, cond: condIn, cfgScale: cfgScale, condDropIds: dropIds
+                    ).asType(.float32)
+                }
+                return model(xVal.asType(.float16), t: tArr, cond: condIn, condDropIds: nil).asType(.float32)
+            }
+            if method.hasPrefix("heun") {
+                for i in 0..<steps {
+                    let dxdt = velocity(tsArr[i], x)
+                    let h = tsArr[i + 1] - tsArr[i]
+                    let xNew = x + h * dxdt
+                    let dxdtNew = velocity(tsArr[i + 1], xNew)
+                    x = x + (h * 0.5) * (dxdt + dxdtNew)
+                    eval(x)
+                }
+            } else {
+                for i in 0..<steps {
+                    let dxdt = velocity(tsArr[i], x)
+                    let h = tsArr[i + 1] - tsArr[i]
+                    x = x + h * dxdt
+                    eval(x)
+                }
+            }
+            if useCfg {
+                x = x[0..<b]
+            }
+            latent = x * latentCfg.latentStd + latentCfg.latentMean
         }
-        // unnormalize: feature = normalized * std + mean
-        let latent = x * latentCfg.latentStd + latentCfg.latentMean
         eval(latent)
         timings.sampling = Date().timeIntervalSince(t1)
         return latent
@@ -145,7 +221,7 @@ public final class FlitoPipeline {
         eval(grid)
         timings.voxelDecode = Date().timeIntervalSince(t2)
 
-        // Occupied cells -> init_coord: nonzero on (x, y, z) order, cell centers
+        // Occupied cells -> init_coord: nonzero in (x, y, z) order, cell centers
         let t3 = Date()
         let g: [Float] = grid.asArray(Float.self)
         let res = 64

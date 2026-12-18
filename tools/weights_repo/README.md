@@ -30,13 +30,14 @@ parameters.
 
 | Folder | Source checkpoint | Size | Notes |
 |---|---|---|---|
-| `flito_1step/` | `flito_1step.ckpt` | ~5.0 GB | FLiTo 1-step (MeanFlow) — fastest |
-| `flito_4step_mfinit/` | `flito_4step_mfinit.ckpt` | ~5.0 GB | FLiTo 4-step, MeanFlow init |
-| `flito_4step_dmdinit/` | `flito_4step_dmdinit.ckpt` | ~4.5 GB | FLiTo 4-step, DMD init (flow matching) |
-| `flito_teacher_fm/` | `flito_teacher_fm.ckpt` | ~4.5 GB | LiTo flow-matching teacher (25 Heun steps, CFG 3.0 — slow) |
+| `flito_1step/` | `flito_1step.ckpt` | ~5.3 GB | FLiTo 1-step (MeanFlow) — fastest |
+| `flito_4step_mfinit/` | `flito_4step_mfinit.ckpt` | ~5.3 GB | FLiTo 4-step, MeanFlow init |
+| `flito_4step_dmdinit/` | `flito_4step_dmdinit.ckpt` | ~4.8 GB | FLiTo 4-step, DMD init (flow matching) |
+| `flito_teacher_fm/` | `flito_teacher_fm.ckpt` | ~4.8 GB | LiTo flow-matching teacher (25 Heun steps, CFG 3.0 — slow) |
 
 Each folder contains: `manifest.json`, `velocity_estimator.safetensors`, `spatial_dino.safetensors`,
-`gaussian_decoder.safetensors`, `voxel_decoder.safetensors`, `sparse_structure_decoder.safetensors`.
+`gaussian_decoder.safetensors`, `voxel_decoder.safetensors`, `sparse_structure_decoder.safetensors`,
+`mesh_decoder.safetensors` (SDF mesh / GLB export).
 
 ## How to use
 

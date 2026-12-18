@@ -25,6 +25,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import sys
 import time
 
@@ -365,6 +366,87 @@ def main():
     except Exception as e:  # noqa: BLE001
         print("[convert] WARNING: could not convert sparse_structure_decoder:", e)
         manifest["sparse_structure_decoder"] = {"error": str(e)}
+
+    # ---- SDF mesh decoder (MeshDecoder_v2, sparse_impl="lito" parameter layout) ----
+    # The mesh decoder lives in the checkpoint under `pretrained_tokenizer.mesh_decoder.*`.
+    # Keys are remapped to the Swift module layout: Sequential output-MLP indices -> named
+    # submodules, packed SwiGLU w12 -> w1/w2, and the upsample blocks' Sequential indices -> names.
+    try:
+        raw = torch.load(os.path.abspath(args.checkpoint), map_location="cpu", mmap=True, weights_only=False)["state_dict"]
+        prefix = "pretrained_tokenizer.mesh_decoder."
+        mesh_sd = {}
+        for k, v in raw.items():
+            if not k.startswith(prefix):
+                continue
+            rk = k[len(prefix):]
+            a = v.detach().float().cpu().numpy()
+            m = re.match(r"^point_mlp\.(\d+)\.(.*)$", rk)
+            if m:
+                idx, rest = int(m.group(1)), m.group(2)
+                rk = {0: "point_mlp.norms.0.", 1: "point_mlp.mlps.0.", 2: "point_mlp.final_layer."}[idx] + rest
+            m = re.match(r"^(.*)\.w12\.(weight|bias)$", rk)
+            if m:
+                base, kind = m.group(1), m.group(2)
+                half = a.shape[0] // 2
+                mesh_sd[f"{base}.w1.{kind}"] = mx.array(a[:half].copy())
+                mesh_sd[f"{base}.w2.{kind}"] = mx.array(a[half:].copy())
+                continue
+            m = re.match(r"^upsample\.(\d+)\.(.*)$", rk)
+            if m:
+                bi, rest = m.group(1), m.group(2)
+                for a_, b_ in [("act_layers.0.", "act_norm."),
+                               ("out_layers.0.conv.", "out_conv0.conv."),
+                               ("out_layers.1.", "out_norm."),
+                               ("out_layers.3.conv.", "out_conv1.conv."),
+                               ("skip_connection.conv.", "skip_conv.conv.")]:
+                    if rest.startswith(a_):
+                        rk = f"upsample.{bi}.{b_}{rest[len(a_):]}"
+                        break
+                else:
+                    raise ValueError(f"unexpected upsample key {rk}")
+            mesh_sd[rk] = mx.array(a)
+        del raw
+        if mesh_sd:
+            path = os.path.join(out_dir, "mesh_decoder.safetensors")
+            mx.save_safetensors(path, mesh_sd)
+            n = sum(int(v.size) for v in mesh_sd.values())
+            manifest["files"]["mesh_decoder.safetensors"] = {"tensors": len(mesh_sd), "params": n, "sha256": sha256(path)}
+            print(f"[convert] mesh_decoder.safetensors: {len(mesh_sd)} tensors, {n/1e6:.1f}M params")
+            mcfg = getattr(st, "mesh_decoder_config", None) or {}
+            mp = mcfg.get("params", {}) if isinstance(mcfg, dict) else {}
+            pe = mp.get("pos_enc_config", {}) or {}
+            moc = getattr(st, "mesh_optim_config", None) or {}
+            manifest["mesh_decoder"] = {
+                "class": "MeshDecoderV2",
+                "file": "mesh_decoder.safetensors",
+                "arch": {
+                    "dim_latent": int(mp.get("dim_latent", 32)),
+                    "grid_size": int(mp.get("grid_size", 64)),
+                    "perceiver_dim": int(mp.get("perceiver_dim", 512)),
+                    "perceiver_num_blocks": int(mp.get("perceiver_num_blocks", 6)),
+                    "perceiver_num_self_attn": int(mp.get("perceiver_num_self_attn", 2)),
+                    "perceiver_self_attn_type": str(mp.get("perceiver_self_attn_type", "localized_voxel")),
+                    "num_heads": int(mp.get("num_heads", 16)),
+                    "mlp_ratio": float(mp.get("mlp_ratio", 4)),
+                    "linear_in_attn_add_bias": bool(mp.get("linear_in_attn_add_bias", True)),
+                    "mlp_add_bias": bool(mp.get("mlp_add_bias", True)),
+                    "model_vertex_normal": bool(mp.get("model_vertex_normal", True)),
+                    "num_given_mlp_layers": int(mp.get("num_given_mlp_layers", 1)),
+                    "dim_pos": int(pe.get("dim_pos", 3)),
+                    "include_input": bool(pe.get("include_input", True)),
+                    "min_freq_log2": float(pe.get("min_freq_log2", 0)),
+                    "max_freq_log2": float(pe.get("max_freq_log2", 12)),
+                    "num_freqs": int(pe.get("num_freqs", 32)),
+                    "log_sampling": bool(pe.get("log_sampling", True)),
+                    "grid_min_xyz_w": float(moc.get("min_xyz_w", -1)),
+                    "grid_max_xyz_w": float(moc.get("max_xyz_w", 1)),
+                },
+            }
+        else:
+            print("[convert] WARNING: checkpoint has no mesh decoder tensors")
+    except Exception as e:  # noqa: BLE001
+        print("[convert] WARNING: could not convert mesh_decoder:", e)
+        manifest["mesh_decoder"] = {"error": str(e)}
 
     with open(os.path.join(out_dir, "manifest.json"), "w") as f:
         json.dump(manifest, f, indent=2)

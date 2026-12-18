@@ -95,6 +95,14 @@ public struct FlitoManifest: Codable, Sendable {
         public var arch: VoxelDecoderConfig
     }
 
+    /// Optional SDF-mesh decoder (`mesh_decoder.safetensors`); absent in older converted weight folders.
+    public var meshDecoder: MeshDecoderEntry?
+
+    public struct MeshDecoderEntry: Codable, Sendable {
+        public var arch: MeshDecoderConfig
+        public var file: String?
+    }
+
     public struct VelocityEstimator: Codable, Sendable {
         public var usesEma: Bool
         public var arch: Arch

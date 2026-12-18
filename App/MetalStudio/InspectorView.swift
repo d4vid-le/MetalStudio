@@ -88,9 +88,33 @@ struct InspectorView: View {
                         StatCell("Sampling", value: String(format: "%.2f s", t.sampling), systemImage: "waveform.path")
                         StatCell("Total", value: String(format: "%.2f s", model.lastTotalSeconds), systemImage: "timer")
                     }
-                    HStack {
+                    if model.hasMesh, let mesh = model.selectedMeshStats {
+                        HStack(spacing: 6) {
+                            Image(systemName: "cube.transparent").font(.caption).foregroundStyle(.secondary)
+                            Text("Mesh").font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                            Text("\(mesh.faces.formatted()) faces · \(mesh.vertices.formatted()) verts · GLB")
+                                .font(.caption.monospacedDigit())
+                                .foregroundStyle(.secondary)
+                        }
+                    } else if model.isSelectedMeshBuilding {
+                        HStack(spacing: 6) {
+                            ProgressView().controlSize(.small)
+                            Text("Building mesh (GLB)…").font(.caption).foregroundStyle(.secondary)
+                            Spacer()
+                        }
+                    } else if let err = model.selectedMeshError {
+                        Label("Mesh failed: \(err)", systemImage: "exclamationmark.triangle")
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                            .lineLimit(2)
+                    }
+                    HStack(spacing: 8) {
                         Button("Export PLY…") { model.exportPLYPanel() }
-                        Spacer()
+                        Button("Export GLB…") { model.exportGLBPanel() }
+                            .disabled(!model.hasMesh)
+                            .help(model.hasMesh ? "Export the SDF mesh as GLB (glTF 2.0, Y-up)" : "Regenerate this result to build its mesh")
+                        Spacer(minLength: 0)
                         Button("Reveal") { model.revealInFinder() }
                     }
                 } header: {

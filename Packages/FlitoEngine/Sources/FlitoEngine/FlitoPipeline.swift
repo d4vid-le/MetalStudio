@@ -30,10 +30,16 @@ public struct GenerationResult: @unchecked Sendable {
 public enum FlitoError: Error, CustomStringConvertible {
     case unsupportedEngine(String)
     case badInputShape([Int])
+    case meshDecoderUnavailable
+    case emptyMesh
     public var description: String {
         switch self {
         case .unsupportedEngine(let e): return "unsupported sampler engine '\(e)'"
         case .badInputShape(let s): return "expected RGBA input of shape (518, 518, 4), got \(s)"
+        case .meshDecoderUnavailable:
+            return "this model folder has no SDF mesh decoder (mesh_decoder.safetensors) — reconvert the checkpoint with tools/convert_weights.py"
+        case .emptyMesh:
+            return "the SDF mesh decoder found no surface for these tokens"
         }
     }
 }
@@ -53,6 +59,8 @@ public final class FlitoPipeline: @unchecked Sendable {
     let gaussianDecoder: MLXGaussianDecoderXv
     let voxelDecoder: SSLatentDecoder
     let sparseStructureDecoder: SparseStructureDecoder
+    /// Lazily loaded on first `generateMesh` call so splat generation does not pay for it.
+    private var meshDecoder: MeshDecoderV2?
 
     /// Loads a converted weights directory (manifest.json + *.safetensors).
     public init(weightsDir: URL) throws {
@@ -266,6 +274,83 @@ public final class FlitoPipeline: @unchecked Sendable {
         eval(cloud.xyz, cloud.quaternion, cloud.scaling, cloud.opacity, cloud.rgbSH)
         timings.postprocess = Date().timeIntervalSince(t4)
         return (cloud, n)
+    }
+
+    // MARK: SDF mesh (GLB)
+
+    /// True when this model folder includes the SDF mesh decoder weights.
+    public var hasMeshDecoder: Bool {
+        guard let md = manifest.meshDecoder else { return false }
+        let url = weightsDir.appendingPathComponent(md.file ?? "mesh_decoder.safetensors")
+        return FileManager.default.fileExists(atPath: url.path)
+    }
+
+    private func loadMeshDecoder() throws -> MeshDecoderV2 {
+        if let meshDecoder { return meshDecoder }
+        guard let md = manifest.meshDecoder else { throw FlitoError.meshDecoderUnavailable }
+        let url = weightsDir.appendingPathComponent(md.file ?? "mesh_decoder.safetensors")
+        guard FileManager.default.fileExists(atPath: url.path) else { throw FlitoError.meshDecoderUnavailable }
+        let decoder = MeshDecoderV2(md.arch)
+        try WeightLoader.load(decoder, from: url)
+        meshDecoder = decoder
+        return decoder
+    }
+
+    /// Occupied 64^3 cells (i, j, k), lexicographic (x slowest), as flat Int32 triples.
+    public func occupiedCells(latent: MLXArray) -> [Int32] {
+        let ss = voxelDecoder(latent)
+        let logits = sparseStructureDecoder(ss)
+        let grid = sigmoid(logits)
+        eval(grid)
+        let g: [Float] = grid.asArray(Float.self)
+        let res = 64
+        var cells = [Int32]()
+        cells.reserveCapacity(8192 * 3)
+        for x in 0..<res {
+            for y in 0..<res {
+                for z in 0..<res {
+                    if g[((z * res) + y) * res + x] >= 0.5 {
+                        cells.append(Int32(x))
+                        cells.append(Int32(y))
+                        cells.append(Int32(z))
+                    }
+                }
+            }
+        }
+        return cells
+    }
+
+    /// Decodes the latent tokens into LiTo's FlexiCubes SDF mesh (GLB) with vertex colours baked from
+    /// the Gaussians. Pure Swift: `MeshDecoder_v2` -> box FlexiCubes -> 8-NN colour -> glTF 2.0 GLB.
+    /// - Parameters:
+    ///   - latent: (1, numLatent, dimLatent) unnormalized tokens (the same latent as the Gaussians).
+    ///   - cloud: the Gaussians decoded from the same latent (for vertex colours).
+    ///   - yUp: rotate LiTo's Z-up frame to glTF's Y-up frame so the GLB imports upright.
+    public func generateMesh(latent: MLXArray, cloud: GaussianCloud, yUp: Bool = true) throws -> SDFMeshOutput {
+        let decoder = try loadMeshDecoder()
+        var timings = MeshDecodeTimings()
+        let cells = occupiedCells(latent: latent)
+        let n = cells.count / 3
+        guard n > 0 else { throw FlitoError.emptyMesh }
+        let (features, voxelCoords) = decoder.forwardFeatures(latent: latent, cells: cells, timing: &timings)
+        let t1 = Date()
+        let feats: [Float] = features.asArray(Float.self)
+        let extracted = MeshExtraction.extract(
+            features: feats, voxelCoords: voxelCoords,
+            resolution: decoder.config.gridSize * 4, useColor: decoder.config.modelVertexNormal)
+        timings.extract = Date().timeIntervalSince(t1)
+        guard extracted.faceCount > 0 else { throw FlitoError.emptyMesh }
+        let t2 = Date()
+        let gc = MeshPostprocess.gaussianColors(cloud: cloud)
+        let rgb = MeshPostprocess.bakeVertexRGB(
+            vertices: extracted.vertices, gaussianXYZ: gc.xyz, gaussianRGB: gc.rgb, opacity: gc.opacity)
+        timings.color = Date().timeIntervalSince(t2)
+        let t3 = Date()
+        let glb = GLBWriter.write(vertices: extracted.vertices, faces: extracted.faces, vertexRGB: rgb, yUp: yUp)
+        timings.glb = Date().timeIntervalSince(t3)
+        return SDFMeshOutput(
+            glb: glb, vertices: extracted.vertices, faces: extracted.faces, vertexRGB: rgb,
+            timings: timings, numCells: n, numVoxels: features.shape[0])
     }
 
     /// Full generation from a preprocessed 518x518 straight-RGBA image (floats in [0, 1]).

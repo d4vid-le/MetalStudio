@@ -27,6 +27,7 @@ struct KnownModel: Identifiable, Sendable {
         "gaussian_decoder.safetensors",
         "sparse_structure_decoder.safetensors",
         "voxel_decoder.safetensors",
+        "mesh_decoder.safetensors",
         "manifest.json",
     ]
 
@@ -36,8 +37,9 @@ struct KnownModel: Identifiable, Sendable {
 
     static let all: [KnownModel] = {
         // Sizes of the converted files on disk, in `convertedFiles` order (manifest is ~22 KB).
-        let big = [Int64(2_958_553_122), 1_220_762_485, 309_283_323, 294_691_608, 211_914_697, 22_213]
-        let mid = [Int64(2_506_940_115), 1_220_762_485, 309_283_323, 294_691_608, 211_914_697, 22_213]
+        // mesh_decoder.safetensors (~306 MB) enables the SDF mesh / GLB export.
+        let big = [Int64(2_958_553_122), 1_220_762_485, 309_283_323, 294_691_608, 211_914_697, 306_075_875, 22_213]
+        let mid = [Int64(2_506_940_115), 1_220_762_485, 309_283_323, 294_691_608, 211_914_697, 306_075_875, 22_213]
         func make(_ id: String, _ name: String, _ file: String, _ bytes: Int64, _ blurb: String, _ sizes: [Int64]) -> KnownModel {
             KnownModel(id: id, name: name, file: file, bytes: bytes,
                        url: URL(string: "https://huggingface.co/apple/FLiTo/resolve/v1.0/\(file)")!,

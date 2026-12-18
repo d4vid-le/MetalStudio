@@ -20,6 +20,7 @@ enum GenerationRunner {
     struct Output: @unchecked Sendable {
         var item: LibraryItem
         var cloud: GaussianCloud
+        var latent: MLXArray
         var timings: GenerationTimings
         var cutoutImage: CGImage
         var thumbImage: NSImage
@@ -74,6 +75,11 @@ enum GenerationRunner {
         let folder = input.libraryDir.appendingPathComponent(id.uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try PLYWriter.write(result.cloud, to: folder.appendingPathComponent("output.ply"))
+        // Keep the latent tokens (1 MB) so the mesh can be rebuilt without re-running the model.
+        let latentFloats: [Float] = result.latent.asArray(Float.self)
+        try latentFloats.withUnsafeBufferPointer { buf in
+            try Data(buffer: buf).write(to: folder.appendingPathComponent("latent.bin"), options: .atomic)
+        }
         if let inputPNG = ImageUtils.pngData(from: input.cgImage) {
             try inputPNG.write(to: folder.appendingPathComponent("input.png"))
         }
@@ -85,7 +91,8 @@ enum GenerationRunner {
         }
         try JSONEncoder().encode(item).write(to: folder.appendingPathComponent("meta.json"))
 
-        return Output(item: item, cloud: result.cloud, timings: result.timings, cutoutImage: cutoutCG, thumbImage: thumb)
+        return Output(item: item, cloud: result.cloud, latent: result.latent, timings: result.timings,
+                      cutoutImage: cutoutCG, thumbImage: thumb)
     }
 }
 

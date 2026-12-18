@@ -63,3 +63,13 @@ components in `Components.swift`. This document maps every token to its HIG rule
   follows the selection with `Tokens.Motion.quick` and is disabled under Reduce Motion.
 - Render modes: Shaded = SH splats; Clay = single neutral albedo + radial-normal key light (matte
   sculpt look, SH0 only); Points = sparse (~4k) monochrome point cloud of splat centers.
+
+## SDF mesh (GLB) export (2026-12 refinement)
+
+- Every generation decodes LiTo's FlexiCubes SDF mesh in the background (`MeshDecoder_v2` → sparse
+  upsampling → box FlexiCubes → 8-NN Gaussian colours → glTF 2.0 GLB, Y-up) and saves `mesh.glb`
+  beside `output.ply` and `latent.bin` in the library folder.
+- Inspector → Result shows a `Mesh  <faces> faces · <verts> verts · GLB` row while ready (or
+  `Building mesh (GLB)…` with a small spinner), plus `Export PLY…` · `Export GLB…` · `Reveal`.
+- Focus-mode bottom bar: the on-plane Export control is a glass `Menu` with `Export PLY…` and
+  `Export Mesh (GLB)…` (⇧⌘E); with the inspector visible the same actions live only in the inspector.

@@ -191,13 +191,18 @@ struct BottomBar: View {
                     }
 
                     if controlsOnPlane {
-                        Button { model.exportPLYPanel() } label: {
+                        Menu {
+                            Button("Export PLY…") { model.exportPLYPanel() }
+                            Button("Export Mesh (GLB)…") { model.exportGLBPanel() }
+                                .disabled(!model.hasMesh)
+                        } label: {
                             Label("Export", systemImage: "square.and.arrow.up")
                         }
+                        .menuStyle(.button)
                         .buttonStyle(.glass)
                         .controlSize(.large)
                         .disabled(!model.hasResult)
-                        .help("Export PLY (⌘E)")
+                        .help("Export PLY (⌘E) or mesh GLB (⇧⌘E)")
                     }
                 }
             }

@@ -36,6 +36,22 @@ struct LibraryItem: Codable, Identifiable, Hashable, Sendable {
     let samplingSeconds: Double
     let totalSeconds: Double
     let seed: UInt64
+    /// SDF mesh stats once `mesh.glb` has been built for this result.
+    var meshVertices: Int? = nil
+    var meshFaces: Int? = nil
+}
+
+struct MeshStats: Equatable, Sendable {
+    var vertices: Int
+    var faces: Int
+}
+
+/// Sendable bundle of the inputs for one background SDF-mesh decode.
+private struct MeshJob: @unchecked Sendable {
+    let pipeline: FlitoPipeline
+    let cloud: GaussianCloud
+    let latent: MLXArray
+    let folder: URL
 }
 
 @MainActor
@@ -94,6 +110,15 @@ final class AppModel {
     var library: [LibraryItem] = []
     var selectedLibraryID: UUID?
     var libraryThumbs: [UUID: NSImage] = [:]
+    var meshInfo: [UUID: MeshStats] = [:]
+    var meshBuilding: Set<UUID> = []
+    var meshError: [UUID: String] = [:]
+    @ObservationIgnored private var meshTask: Task<Void, Never>?
+
+    var selectedMeshStats: MeshStats? { selectedLibraryID.flatMap { meshInfo[$0] } }
+    var isSelectedMeshBuilding: Bool { selectedLibraryID.map { meshBuilding.contains($0) } ?? false }
+    var selectedMeshError: String? { selectedLibraryID.flatMap { meshError[$0] } }
+    var hasMesh: Bool { selectedMeshStats != nil }
 
     init() {
         let fm = FileManager.default
@@ -347,7 +372,7 @@ final class AppModel {
                 let output = try await Task.detached(priority: .userInitiated) {
                     try await GenerationRunner.run(input, pipeline: pipeline, onStage: onStage)
                 }.value
-                finish(output)
+                finish(output, pipeline: pipeline)
             } catch {
                 errorMessage = "Generation failed: \(error)"
                 isGenerating = false
@@ -368,7 +393,7 @@ final class AppModel {
         }
     }
 
-    private func finish(_ output: GenerationRunner.Output) {
+    private func finish(_ output: GenerationRunner.Output, pipeline: FlitoPipeline) {
         library.insert(output.item, at: 0)
         libraryThumbs[output.item.id] = output.thumbImage
         selectedLibraryID = output.item.id
@@ -381,6 +406,61 @@ final class AppModel {
         resetToken += 1
         isGenerating = false
         stage = .idle
+        // Build the SDF mesh (GLB) in the background so it is ready to export.
+        if pipeline.hasMeshDecoder {
+            buildMeshInBackground(itemID: output.item.id, cloud: output.cloud, latent: output.latent, pipeline: pipeline)
+        }
+    }
+
+    // MARK: SDF mesh (GLB)
+
+    /// Decodes the SDF mesh for a fresh result in the background and writes `mesh.glb` into its
+    /// library folder. Jobs are chained so the shared pipeline is never used concurrently.
+    func buildMeshInBackground(itemID: UUID, cloud: GaussianCloud, latent: MLXArray, pipeline: FlitoPipeline) {
+        guard pipeline.hasMeshDecoder, !meshBuilding.contains(itemID) else { return }
+        meshBuilding.insert(itemID)
+        meshError[itemID] = nil
+        let previous = meshTask
+        let folder = itemFolder(itemID)
+        let job = MeshJob(pipeline: pipeline, cloud: cloud, latent: latent, folder: folder)
+        meshTask = Task { [weak self] in
+            await previous?.value
+            do {
+                let stats = try await Task.detached(priority: .utility) {
+                    let out = try job.pipeline.generateMesh(latent: job.latent, cloud: job.cloud, yUp: true)
+                    try out.glb.write(to: job.folder.appendingPathComponent("mesh.glb"), options: .atomic)
+                    return MeshStats(vertices: out.vertexCount, faces: out.faceCount)
+                }.value
+                guard let self else { return }
+                self.meshBuilding.remove(itemID)
+                self.meshInfo[itemID] = stats
+                if let idx = self.library.firstIndex(where: { $0.id == itemID }) {
+                    self.library[idx].meshVertices = stats.vertices
+                    self.library[idx].meshFaces = stats.faces
+                    if let data = try? JSONEncoder().encode(self.library[idx]) {
+                        try? data.write(to: folder.appendingPathComponent("meta.json"), options: .atomic)
+                    }
+                }
+            } catch {
+                guard let self else { return }
+                self.meshBuilding.remove(itemID)
+                self.meshError[itemID] = String(describing: error)
+            }
+        }
+    }
+
+    func exportGLBPanel() {
+        guard let item = selectedLibraryItem else { return }
+        let src = itemFolder(item.id).appendingPathComponent("mesh.glb")
+        guard FileManager.default.fileExists(atPath: src.path) else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "glb") ?? .data]
+        panel.nameFieldStringValue = "\(item.modelID)_\(item.id.uuidString.prefix(8)).glb"
+        panel.prompt = "Export"
+        if panel.runModal() == .OK, let dst = panel.url {
+            try? FileManager.default.removeItem(at: dst)
+            do { try FileManager.default.copyItem(at: src, to: dst) } catch { errorMessage = "Export failed: \(error)" }
+        }
     }
 
     // MARK: Library
@@ -394,6 +474,7 @@ final class AppModel {
             guard let data = try? Data(contentsOf: meta),
                   let item = try? JSONDecoder().decode(LibraryItem.self, from: data) else { continue }
             items.append(item)
+            if let v = item.meshVertices, let f = item.meshFaces { meshInfo[item.id] = MeshStats(vertices: v, faces: f) }
             if let img = NSImage(contentsOf: d.appendingPathComponent("thumb.png")) { libraryThumbs[item.id] = img }
         }
         items.sort { $0.date > $1.date }
@@ -430,6 +511,9 @@ final class AppModel {
         try? FileManager.default.removeItem(at: itemFolder(id))
         library.removeAll { $0.id == id }
         libraryThumbs[id] = nil
+        meshInfo[id] = nil
+        meshBuilding.remove(id)
+        meshError[id] = nil
         if selectedLibraryID == id {
             selectedLibraryID = library.first?.id
             if let next = selectedLibraryID {

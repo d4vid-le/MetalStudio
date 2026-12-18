@@ -10,7 +10,7 @@ struct FlitoCLI {
 
         USAGE:
           flito-cli info --weights <dir>
-          flito-cli generate --weights <dir> --input <518x518 RGBA png> --out <file.ply> [--seed 42]
+          flito-cli generate --weights <dir> --input <518x518 RGBA png> --out <file.ply> [--mesh-out <file.glb>] [--seed 42]
 
         The weights directory is produced by tools/convert_weights.py.
         """)
@@ -34,6 +34,11 @@ struct FlitoCLI {
             print("checkpoint: \(manifest.sourceCheckpoint)  (\(manifest.defaults.displayName ?? "?"))")
             print("engine: \(manifest.recipe.engine)  steps: \(manifest.recipe.steps)  cfg: \(manifest.recipe.cfgScale)  useEMA: \(manifest.recipe.useEma)")
             print("latent: \(manifest.latent.numLatent) x \(manifest.latent.dimLatent)  std \(manifest.latent.latentStd) mean \(manifest.latent.latentMean)")
+            if let md = manifest.meshDecoder {
+                print("mesh decoder: \(md.arch.gridSize)^3 cells -> \(md.arch.gridSize * 4)^3 FlexiCubes GLB (\(md.file ?? "mesh_decoder.safetensors"))")
+            } else {
+                print("mesh decoder: not in manifest (reconvert weights to enable --mesh-out)")
+            }
 
         case "generate":
             guard let w = value(args, "--weights"), let input = value(args, "--input"), let out = value(args, "--out") else { usage() }
@@ -70,6 +75,17 @@ struct FlitoCLI {
             print("occupied cells: \(result.occupiedCells)  gaussians: \(result.cloud.count)")
             let size = (try FileManager.default.attributesOfItem(atPath: outURL.path)[.size] as? Int) ?? 0
             print("wrote \(out) (\(size) bytes)")
+
+            if let meshOut = value(args, "--mesh-out") {
+                let tMesh = Date()
+                let mesh = try pipeline.generateMesh(latent: result.latent, cloud: result.cloud, yUp: true)
+                let meshURL = URL(fileURLWithPath: meshOut)
+                try mesh.glb.write(to: meshURL, options: .atomic)
+                let mt = mesh.timings
+                print(String(format: "mesh: network %.2fs | flexicubes %.2fs | colours %.2fs | glb %.2fs | total %.2fs",
+                             mt.network, mt.extract, mt.color, mt.glb, Date().timeIntervalSince(tMesh)))
+                print("mesh: \(mesh.vertexCount) vertices, \(mesh.faceCount) faces, \(mesh.numVoxels) voxels, \(mesh.glb.count) bytes -> \(meshOut) (glTF 2.0, Y-up)")
+            }
 
         default:
             usage()

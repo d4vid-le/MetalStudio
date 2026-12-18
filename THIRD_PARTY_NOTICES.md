@@ -23,6 +23,18 @@ respective parts.
 MIT and Apache-2.0 license texts are available at the links above. The packages are resolved by
 Swift Package Manager (see `MetalStudio.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved`).
 
+## Algorithms ported into FlitoEngine
+
+- **FlexiCubes** (NVIDIA, Apache-2.0) — the dual marching-cubes mesh extraction tables in
+  `FlexiCubesTables.swift` and algorithm in `FlexiCubes.swift` follow NVIDIA FlexiCubes as vendored
+  by Microsoft TRELLIS (`trellis/representations/mesh/flexicubes`) and Apple's `ml-flito`
+  (`integrations/trellis/representations/mesh/cube2mesh_box.py`).
+- **Apple ml-flito** (Apple Machine Learning Research Model License, research use only) — the SDF
+  mesh decoder (`MeshDecoder_v2` + `sparse_mesh_head`), box FlexiCubes extraction, Gaussian vertex
+  colour baking and GLB writer are Swift ports of `lito/models/sdf_mesh.py`,
+  `lito/models/sparse_mesh_head.py`, `lito/models/point_decoder.py` and
+  `lito/integrations/trellis/representations/mesh/*`.
+
 ## Research models and weights
 
 - **FLiTo / LiTo** — image-to-3D Gaussian splatting models by Apple

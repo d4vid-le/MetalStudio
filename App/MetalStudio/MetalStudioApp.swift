@@ -30,6 +30,9 @@ struct MetalStudioApp: App {
                 Button("Export PLY…") { model.exportPLYPanel() }
                     .keyboardShortcut("e", modifiers: .command)
                     .disabled(!model.hasResult)
+                Button("Export Mesh (GLB)…") { model.exportGLBPanel() }
+                    .keyboardShortcut("e", modifiers: [.command, .shift])
+                    .disabled(!model.hasMesh)
                 Button("Reveal in Finder") { model.revealInFinder() }
                     .disabled(!model.hasResult)
                 Divider()

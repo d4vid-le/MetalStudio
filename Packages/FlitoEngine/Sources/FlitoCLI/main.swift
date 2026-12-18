@@ -41,17 +41,32 @@ struct FlitoCLI {
             let t0 = Date()
             let pipeline = try FlitoPipeline(weightsDir: URL(fileURLWithPath: w))
             let loadTime = Date().timeIntervalSince(t0)
-            let (rgba, width, height) = try RGBAImageIO.loadStraightRGBA(url: URL(fileURLWithPath: input))
-            guard width == manifest(pipeline).defaults.condPx, height == manifest(pipeline).defaults.condPx else {
-                FileHandle.standardError.write(Data("error: input must be \(manifest(pipeline).defaults.condPx)x\(manifest(pipeline).defaults.condPx) RGBA, got \(width)x\(height)\n".utf8))
-                exit(2)
+            let tPrep = Date()
+            let loaded = try RGBAImageIO.loadStraightRGBA8(url: URL(fileURLWithPath: input))
+            var opts = PreprocessOptions()
+            opts.imgResolution = pipeline.manifest.defaults.condPx
+            if args.contains("--no-bg") { opts.removeBackground = false }
+            if args.contains("--no-crop") { opts.crop = false }
+            var extAlpha: [Float]? = nil
+            if opts.removeBackground {
+                let hasTransparency = (0..<(loaded.width * loaded.height)).contains { loaded.rgba[$0 * 4 + 3] != 255 }
+                if !hasTransparency {
+                    do {
+                        let m = try await SubjectMask.alphaMask(cgImage: loaded.cgImage)
+                        if m.width == loaded.width && m.height == loaded.height { extAlpha = m.mask }
+                    } catch {
+                        FileHandle.standardError.write(Data("warning: subject mask failed (\(error)); using full image\n".utf8))
+                    }
+                }
             }
+            let rgba = Preprocess.preprocess(rgba: loaded.rgba, width: loaded.width, height: loaded.height, options: opts, externalAlpha: extAlpha)
+            let prepTime = Date().timeIntervalSince(tPrep)
             let result = pipeline.generate(rgba: rgba, seed: seed)
             let outURL = URL(fileURLWithPath: out)
             try PLYWriter.write(result.cloud, to: outURL)
             let t = result.timings
-            print(String(format: "loaded %.2fs | cond %.2fs | sample %.2fs | voxel %.2fs | gaussians %.2fs | post %.2fs | total %.2fs",
-                         loadTime, t.conditioning, t.sampling, t.voxelDecode, t.gaussianDecode, t.postprocess, t.total))
+            print(String(format: "loaded %.2fs | preprocess %.2fs | cond %.2fs | sample %.2fs | voxel %.2fs | gaussians %.2fs | post %.2fs | total %.2fs",
+                         loadTime, prepTime, t.conditioning, t.sampling, t.voxelDecode, t.gaussianDecode, t.postprocess, t.total))
             print("occupied cells: \(result.occupiedCells)  gaussians: \(result.cloud.count)")
             let size = (try FileManager.default.attributesOfItem(atPath: outURL.path)[.size] as? Int) ?? 0
             print("wrote \(out) (\(size) bytes)")

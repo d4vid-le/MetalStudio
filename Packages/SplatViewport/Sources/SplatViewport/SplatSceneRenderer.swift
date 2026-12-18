@@ -11,9 +11,9 @@ private let fovYDegrees: Float = 36
 
 /// How the viewport renders the current result.
 public enum SplatViewMode: String, CaseIterable, Sendable, Equatable {
-    case standard
-    case clay
-    case wireframe
+    case standard   // Shaded: full spherical-harmonic color
+    case clay       // Clay: matte sculpting shading
+    case points     // Points: sparse point-cloud inspection view
 }
 
 /// FLiTo's generated world frame is Z-up: +Z is image-up (height), +Y is image-right, +X is depth
@@ -52,7 +52,7 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
     private var loadGeneration = 0
     public private(set) var splatCount: Int = 0
 
-    // View modes (standard / clay / wireframe) — each mode gets its own cached chunk
+    // View modes (Shaded / Clay / Points) — each mode gets its own cached chunk
     private var activeMode: SplatViewMode = .standard
     private var basePoints: [SplatPoint] = []
     private var rawCenter = SIMD3<Float>(0, 0, 0)
@@ -302,9 +302,9 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
                                       opacity: p.opacity, scale: p.scale, rotation: p.rotation))
             }
             return out
-        case .wireframe:
-            // Wireframe / point-cloud inspection view: a sparse subset of splat centers rendered as
-            // crisp monochrome dots (cool white, view-independent).
+        case .points:
+            // Points inspection view: a sparse subset of splat centers rendered as crisp monochrome
+            // dots (cool white, view-independent).
             let col = SIMD3<Float>(0.72, 0.89, 1.0)
             let sh0 = (col - 0.5) / SplatPoint.Color.SH_C0
             let dot = SplatPoint.Scale.linearFloat(SIMD3<Float>(repeating: 0.0055))

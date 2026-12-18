@@ -56,9 +56,9 @@ components in `Components.swift`. This document maps every token to its HIG rule
 
 - One row at bottom center inside a `GlassEffectContainer`: `[Import · Generate]` (only when the
   inspector is hidden) · icon-only **Reset View** (`viewfinder`, glass, `.help` + accessibility label) ·
-  **view-mode bubble switcher** (Standard · Clay · Wireframe) · `[Export]` (only when hidden).
+  **view-mode bubble switcher** (Shaded · Clay · Points) · `[Export]` (only when hidden).
 - Switcher: glass capsule (`.glassEffect(.regular, in: .capsule)`) with a sliding translucent bubble
   (`matchedGeometryEffect`, fill white 0.16 + hairline stroke — a fill, never glass-on-glass) that
   follows the selection with `Tokens.Motion.quick` and is disabled under Reduce Motion.
-- Render modes: Standard = SH splats; Clay = single neutral albedo + radial-normal key light (matte
-  sculpt look, SH0 only); Wireframe = sparse (~4k) monochrome point cloud of splat centers.
+- Render modes: Shaded = SH splats; Clay = single neutral albedo + radial-normal key light (matte
+  sculpt look, SH0 only); Points = sparse (~4k) monochrome point cloud of splat centers.

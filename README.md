@@ -45,7 +45,7 @@ Apple's Hugging Face release and gives you the exact convert command.
 
 Viewport controls: drag to orbit, right-drag to pan, scroll/pinch to zoom, ⌘0 resets the camera,
 ⇧⌘T toggles the turntable. Bottom-center bar: icon-only Reset View · Liquid Glass view-mode bubble
-switcher (Standard · Clay · Wireframe). With the inspector hidden, the bar also reveals Import ·
+switcher (Shaded · Clay · Points). With the inspector hidden, the bar also reveals Import ·
 Generate · Export on the 3D plane (when panels are visible those actions live only in the inspector).
 
 Dev/automation hooks: `METALSTUDIO_OPEN_IMAGE=<path>` imports an image at launch,

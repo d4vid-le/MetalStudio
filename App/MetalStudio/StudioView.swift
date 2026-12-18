@@ -230,21 +230,21 @@ struct GeneratingOverlay: View {
 extension SplatViewMode {
     var title: String {
         switch self {
-        case .standard: return "Standard"
+        case .standard: return "Shaded"
         case .clay: return "Clay"
-        case .wireframe: return "Wireframe"
+        case .points: return "Points"
         }
     }
     var systemImage: String {
         switch self {
         case .standard: return "cube.transparent"
         case .clay: return "paintbrush.pointed"
-        case .wireframe: return "square.grid.3x3"
+        case .points: return "square.grid.3x3"
         }
     }
 }
 
-/// Glass capsule with a sliding bubble thumb that switches the viewport between Standard, Clay and Wireframe.
+/// Glass capsule with a sliding bubble thumb that switches the viewport between Shaded, Clay and Points.
 struct ViewModeSwitcher: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion

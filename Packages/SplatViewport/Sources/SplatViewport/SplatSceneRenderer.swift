@@ -9,13 +9,15 @@ import FlitoEngine
 
 private let fovYDegrees: Float = 36
 
-/// FLiTo's generated world frame maps the input photo's right to +Y and its up to -X (the reference
-/// web viewer converts it with a -90° X rotation). This rotation about Z puts the photo's right on +X
-/// and up on +Y, so the default camera (from +Z) shows the result upright, exactly like the input photo.
+/// FLiTo's generated world frame is Z-up: +Z is image-up (height), +Y is image-right, +X is depth
+/// (the canonical front view is from +X with up +Z — Apple's web viewer converts this with a -90° X
+/// rotation and starts its camera on +X). This cyclic permutation maps the photo's right to +X,
+/// up to +Y and the viewer to +Z, so our default camera (from +Z) shows the result upright, facing
+/// the viewer exactly like the input photo.
 private let worldToDisplay = simd_float4x4(columns: (
-    SIMD4<Float>(0, -1, 0, 0),
-    SIMD4<Float>(1, 0, 0, 0),
     SIMD4<Float>(0, 0, 1, 0),
+    SIMD4<Float>(1, 0, 0, 0),
+    SIMD4<Float>(0, 1, 0, 0),
     SIMD4<Float>(0, 0, 0, 1)
 ))
 

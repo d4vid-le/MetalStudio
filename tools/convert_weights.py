@@ -76,7 +76,7 @@ def main():
         _detect_norm_type,
         build_mlx_model,
     )
-    from lito.mlx.convert_gaussian_decoder import build_mlx_gaussian_decoder  # noqa: E402
+    from lito.mlx.convert_gaussian_decoder import _count_output_mlp_layers, build_mlx_gaussian_decoder  # noqa: E402
     from lito.mlx.convert_spatial_dino import build_mlx_spatial_dino  # noqa: E402
 
     out_dir = os.path.abspath(args.out)
@@ -270,8 +270,37 @@ def main():
     save_params("gaussian_decoder.safetensors", gs_mlx)
     print(f"[convert] gaussian_decoder built in {time.time() - t0:.1f}s")
     gd = st.gs_decoder
+    p = gd.perceiver
+    b0 = p.blocks[0]
+    enc = gd.xyz_encoding
     manifest["gaussian_decoder"] = {
         "class": type(gs_mlx).__name__,
+        "arch": {
+            "xyz_dim_pos": int(enc.dim_pos), "xyz_include_input": bool(enc.include_input),
+            "xyz_min_freq_log2": float(enc.min_freq_log2), "xyz_max_freq_log2": float(enc.max_freq_log2),
+            "xyz_num_freqs": int(enc.num_freqs), "xyz_log_sampling": bool(enc.log_sampling),
+            "given_point_inputs": [str(x) for x in gd.given_point_inputs],
+            "perceiver_dim": int(p.dim_latent), "dim_token": int(gd.dim_latent), "num_blocks": len(p.blocks),
+            "num_self_attn": len(b0.sa_layers), "num_self_heads": int(b0.sa_layers[0].num_heads),
+            "num_cross_heads": int(b0.ca_layer.num_heads),
+            "use_rms_norm": bool(hasattr(b0.ca_layer, "rmsnorm_q")),
+            "add_bias": bool(b0.ca_layer.linear_q.bias is not None),
+            "add_kv_linear": bool(b0.kv_linear is not None),
+            "mlp_ratio": float((b0.ca_mlp.w12.weight.shape[0] / 2 if hasattr(b0.ca_mlp, "w12") else b0.ca_mlp.w1.weight.shape[0]) / p.dim_latent),
+            "self_attn_type": str(b0.self_attn_type), "cross_attn_type": str(b0.cross_attn_type),
+            "self_cell_widths": [float(x) for x in p.self_cell_widths] if p.self_cell_widths is not None else [],
+            "gs_expansion_ratio": int(gd.gs_expansion_ratio),
+            "num_point_mlp_layers": int(_count_output_mlp_layers(gd.point_mlp)) if gd.point_mlp is not None else 0,
+            "num_shape_mlp_layers": int(_count_output_mlp_layers(gd.gs_output_shape_mlp)),
+            "num_color_mlp_layers": int(_count_output_mlp_layers(gd.gs_output_color_mlp)),
+            "dim_shape_out": int(gd.gs_output_shape_mlp[-1].linear.weight.shape[0]),
+            "dim_color_out": int(gd.gs_output_color_mlp[-1].linear.weight.shape[0]),
+            "region_scaling": float(gd.region_scaling), "scaling_logit_bias": float(gd.scaling_logit_bias),
+            "scaling_scalar": float(gd.scaling_scalar), "min_scaling": float(gd.min_scaling),
+            "opacity_logit_bias": float(gd.opacity_logit_bias), "opacity_logit_scale": float(gd.opacity_logit_scale),
+            "min_opacity": float(gd.min_opacity), "max_opacity": float(gd.max_opacity),
+            "use_unit_opacity": bool(gd.use_unit_opacity),
+        },
         "gs_expansion_ratio": int(getattr(gd, "gs_expansion_ratio", 0)),
         "region_scaling": float(getattr(gd, "region_scaling", 0)),
         "use_unit_opacity": bool(getattr(gd, "use_unit_opacity", False)),

@@ -79,9 +79,14 @@ public struct FlitoManifest: Codable, Sendable {
     public var latent: Latent
     public var velocityEstimator: VelocityEstimator
     public var spatialDino: SpatialDino
+    public var gaussianDecoder: GaussianDecoderEntry
 
     public struct SpatialDino: Codable, Sendable {
         public var arch: SpatialDINOConfig
+    }
+
+    public struct GaussianDecoderEntry: Codable, Sendable {
+        public var arch: GaussianDecoderConfig
     }
 
     public struct VelocityEstimator: Codable, Sendable {

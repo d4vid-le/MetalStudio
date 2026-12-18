@@ -272,6 +272,68 @@ def main():
         seq_lens=init_coord.seq_lens.tolist(),
     )
 
+    # ---- 5b. Voxel attention structure + raw Gaussian decoder outputs --------
+    import plibs.ppoint as ppoint  # noqa: E402
+
+    perceiver = st.gs_decoder.perceiver
+    init_coord_cpu = ppoint.PackedPoint(
+        coord=init_coord.coord.detach().cpu().float(), seq_lens=init_coord.seq_lens.cpu())
+    voxel_infos = []
+    voxel_cache = {}
+    voxel_arrays = {}
+    voxel_meta = {}
+    for block_idx in range(len(perceiver.blocks)):
+        cw = float(perceiver.self_cell_widths[block_idx])
+        block_infos = []
+        for sa_idx in range(len(perceiver.blocks[0].sa_layers)):
+            shift = float(0.5 * (sa_idx % 2) * cw)
+            key = (cw, shift)
+            if key not in voxel_cache:
+                bijk = init_coord_cpu.get_bijk_info(
+                    cell_width=cw, shift=shift, attn_backend="pytorch", save_to_cache=False)
+                vi = {
+                    "forward_idxs": mx.array(bijk["forward_idxs"].numpy().astype(np.int32)),
+                    "backward_idxs": mx.array(bijk["backward_idxs"].numpy().astype(np.int32)),
+                    "cu_seq_lens": [mx.array(cu.numpy().astype(np.int32)) for cu in bijk["cu_seq_lens"]],
+                    "max_seq_lens": [int(x) for x in bijk["max_seq_lens"]],
+                    "chunk_start_idxs": [int(x) for x in bijk["chunk_start_idxs"]],
+                }
+                voxel_cache[key] = vi
+                tag = f"cw{cw:g}_sh{shift:g}"
+                voxel_arrays[f"{tag}.forward_idxs"] = vi["forward_idxs"]
+                voxel_arrays[f"{tag}.backward_idxs"] = vi["backward_idxs"]
+                for ci, cu in enumerate(vi["cu_seq_lens"]):
+                    voxel_arrays[f"{tag}.cu_seq_lens.{ci}"] = cu
+                voxel_meta[tag] = dict(
+                    cell_width=cw, shift=shift, num_chunks=len(vi["cu_seq_lens"]),
+                    max_seq_lens=vi["max_seq_lens"], chunk_start_idxs=vi["chunk_start_idxs"],
+                    total_cells=int(len(bijk["cell_counts"])), total_points=int(len(bijk["forward_idxs"])),
+                )
+            block_infos.append(voxel_cache[key])
+        voxel_infos.append(block_infos)
+    mx.save_safetensors(os.path.join(out_dir, "voxel_info.safetensors"), voxel_arrays)
+    manifest["stages"]["voxel_info"] = voxel_meta
+    print("[capture] voxel info combos:", {k: (v["total_cells"], v["max_seq_lens"], v["num_chunks"]) for k, v in voxel_meta.items()})
+
+    mlx_decoder = st._get_or_build_mlx_gaussian_decoder()
+    fpoint_latent_packed = unnorm.reshape(m.num_latent, m.dim_latent).detach().cpu().float().numpy()
+    shape_out_mx, color_out_mx = mlx_decoder(
+        latent=mx.array(fpoint_latent_packed),
+        init_query_coord=mx.array(init_coord.coord.detach().cpu().float().numpy()),
+        q_seq_lens=[int(init_coord.coord.shape[0])],
+        kv_seq_lens=[int(m.num_latent)],
+        voxel_infos_per_block=voxel_infos,
+    )
+    mx.eval(shape_out_mx, color_out_mx)
+    print(f"[capture] raw decoder outputs: shape {shape_out_mx.shape}, color {color_out_mx.shape}")
+    mx.save_safetensors(
+        os.path.join(out_dir, "gaussian_decoder_raw.safetensors"),
+        {"shape_out_raw": shape_out_mx, "color_out_raw": color_out_mx},
+    )
+    manifest["stages"]["gaussian_decoder_raw"] = {
+        "shape_out_shape": list(shape_out_mx.shape), "color_out_shape": list(color_out_mx.shape)
+    }
+
     # ---- 6. Gaussian decoder + final gaussians -------------------------------
     t0 = time.time()
     with torch.no_grad():

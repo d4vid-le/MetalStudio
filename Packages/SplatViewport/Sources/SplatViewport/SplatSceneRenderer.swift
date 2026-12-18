@@ -9,6 +9,16 @@ import FlitoEngine
 
 private let fovYDegrees: Float = 36
 
+/// FLiTo's generated world frame maps the input photo's right to +Y and its up to -X (the reference
+/// web viewer converts it with a -90° X rotation). This rotation about Z puts the photo's right on +X
+/// and up on +Y, so the default camera (from +Z) shows the result upright, exactly like the input photo.
+private let worldToDisplay = simd_float4x4(columns: (
+    SIMD4<Float>(0, -1, 0, 0),
+    SIMD4<Float>(1, 0, 0, 0),
+    SIMD4<Float>(0, 0, 1, 0),
+    SIMD4<Float>(0, 0, 0, 1)
+))
+
 @MainActor
 public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
     public let device: MTLDevice
@@ -127,7 +137,8 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
         guard generation == loadGeneration else { return }
         _ = await splat.addChunk(chunk)
         guard generation == loadGeneration else { return }
-        self.target = center
+        let c4 = worldToDisplay * SIMD4<Float>(center, 1)
+        self.target = SIMD3<Float>(c4.x, c4.y, c4.z)
         self.framingRadius = radius
         self.zoomFactor = 1.0
         self.splatCount = points.count
@@ -193,7 +204,7 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
         let distance = fit * zoomFactor
         let eye = target + distance * SIMD3<Float>(
             cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw))
-        let viewMatrix = lookAt(eye: eye, center: target, up: SIMD3<Float>(0, 1, 0))
+        let viewMatrix = lookAt(eye: eye, center: target, up: SIMD3<Float>(0, 1, 0)) * worldToDisplay
         let projection = perspective(fovY: fovY, aspect: aspect, near: max(0.01, distance - framingRadius * 2), far: distance + framingRadius * 4)
         let vp = MTLViewport(originX: 0, originY: 0, width: Double(size.width), height: Double(size.height), znear: 0, zfar: 1)
         let desc = SplatRenderer.ViewportDescriptor(

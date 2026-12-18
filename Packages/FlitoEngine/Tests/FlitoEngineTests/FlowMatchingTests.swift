@@ -3,7 +3,8 @@ import MLX
 import Testing
 @testable import FlitoEngine
 
-@Test func flowMatchingPipelineMatchesGolden() throws {
+@Test(.enabled(if: TestPaths.hasWeights("flito_4step_dmdinit") && TestPaths.hasGolden("4step_dmdinit")))
+func flowMatchingPipelineMatchesGolden() throws {
     let wdir = TestPaths.weights("flito_4step_dmdinit")
     let gdir = TestPaths.golden("4step_dmdinit")
     let tLoad = Date()

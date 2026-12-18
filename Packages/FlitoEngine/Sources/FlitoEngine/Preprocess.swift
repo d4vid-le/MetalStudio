@@ -15,6 +15,8 @@ public struct PreprocessOptions: Sendable {
     public var alphaThreshold: Float = 0.8
     public var padXRatio: Float = 0.5
     public var padYRatio: Float = 0.5
+    /// Replace background-contaminated edge colors with colors estimated from nearby opaque interior pixels.
+    public var decontaminate: Bool = true
     public init() {}
 }
 
@@ -165,6 +167,70 @@ public enum Preprocess {
         return dst
     }
 
+    // MARK: Edge color decontamination (for soft Vision masks)
+
+    /// For pixels on a soft mask edge, the observed RGB is a mix of object and background color.
+    /// Propagate colors outward from confident interior pixels (alpha >= 0.98) and replace the
+    /// edge colors with the propagated foreground estimate, weighted by how transparent the pixel is.
+    static func decontaminateEdgeColors(rgba: inout [UInt8], alpha: [Float], width w: Int, height h: Int) {
+        let n = w * h
+        var r = [Float](repeating: 0, count: n)
+        var g = [Float](repeating: 0, count: n)
+        var b = [Float](repeating: 0, count: n)
+        var known = [Bool](repeating: false, count: n)
+        for i in 0..<n where alpha[i] >= 0.98 {
+            known[i] = true
+            r[i] = Float(rgba[i * 4]) / 255.0
+            g[i] = Float(rgba[i * 4 + 1]) / 255.0
+            b[i] = Float(rgba[i * 4 + 2]) / 255.0
+        }
+        // Iterative 3x3 propagation into unknown edge pixels (alpha > 0)
+        for _ in 0..<32 {
+            var newR = r, newG = g, newB = b
+            var newKnown = known
+            var progressed = false
+            for y in 0..<h {
+                for x in 0..<w {
+                    let i = y * w + x
+                    if known[i] || alpha[i] <= 0.001 { continue }
+                    var sr: Float = 0, sg: Float = 0, sb: Float = 0, cnt: Float = 0
+                    let y0 = max(0, y - 1), y1 = min(h - 1, y + 1)
+                    let x0 = max(0, x - 1), x1 = min(w - 1, x + 1)
+                    for ny in y0...y1 {
+                        for nx in x0...x1 {
+                            let j = ny * w + nx
+                            if known[j] { sr += r[j]; sg += g[j]; sb += b[j]; cnt += 1 }
+                        }
+                    }
+                    if cnt > 0 {
+                        newR[i] = sr / cnt; newG[i] = sg / cnt; newB[i] = sb / cnt
+                        newKnown[i] = true
+                        progressed = true
+                    }
+                }
+            }
+            r = newR; g = newG; b = newB; known = newKnown
+            if !progressed { break }
+        }
+        // Replace edge colors: weight of the estimated foreground grows as alpha drops below ~0.95
+        for i in 0..<n where alpha[i] > 0.001 && alpha[i] < 0.98 && known[i] {
+            let a = alpha[i]
+            let wEst: Float = 1.0 - smoothstep(0.55, 0.98, a)
+            let obsR = Float(rgba[i * 4]) / 255.0
+            let obsG = Float(rgba[i * 4 + 1]) / 255.0
+            let obsB = Float(rgba[i * 4 + 2]) / 255.0
+            rgba[i * 4] = UInt8(max(0, min(255, ((r[i] * wEst + obsR * (1 - wEst)) * 255).rounded())))
+            rgba[i * 4 + 1] = UInt8(max(0, min(255, ((g[i] * wEst + obsG * (1 - wEst)) * 255).rounded())))
+            rgba[i * 4 + 2] = UInt8(max(0, min(255, ((b[i] * wEst + obsB * (1 - wEst)) * 255).rounded())))
+        }
+    }
+
+    @inline(__always)
+    private static func smoothstep(_ e0: Float, _ e1: Float, _ x: Float) -> Float {
+        let t = max(0, min(1, (x - e0) / (e1 - e0)))
+        return t * t * (3 - 2 * t)
+    }
+
     // MARK: Full preprocessing
 
     /// - Parameters:
@@ -199,6 +265,9 @@ public enum Preprocess {
             // Apply the external mask as alpha; keep original RGB as straight color (observed colors)
             for i in 0..<(w * h) {
                 workRGBA[i * 4 + 3] = UInt8(max(0, min(255, (alpha[i] * 255).rounded())))
+            }
+            if options.decontaminate {
+                decontaminateEdgeColors(rgba: &workRGBA, alpha: alpha, width: w, height: h)
             }
         }
 

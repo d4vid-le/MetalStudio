@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  engine:
+    # macOS 27 SDK (Xcode 27) is required: Swift 6.4 toolchain + macOS 27 deployment target.
+    runs-on: macos-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Engine tests
+        working-directory: Packages/FlitoEngine
+        run: swift test
+        # Parity tests need converted weights + golden fixtures (gitignored, derived from Apple's
+        # research-only checkpoints), so CI runs the self-contained tests and skips the rest.
+
+  app:
+    runs-on: macos-27
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Build MetalStudio.app
+        run: ./scripts/build_app.sh

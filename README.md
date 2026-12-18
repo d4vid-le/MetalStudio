@@ -6,38 +6,45 @@ Native macOS 27 app for FLiTo image-to-3D generation — pure Swift + MLX Swift,
 > License (non-commercial, research purposes only). MetalStudio does not bundle weights; it downloads
 > and converts them on your machine from Apple's Hugging Face release.
 
+![MetalStudio — studio with result](Docs/screenshots/studio-result.png)
+
+| Empty studio | Vision-masked photo | Model manager |
+|---|---|---|
+| ![Empty](Docs/screenshots/empty-studio.png) | ![Vision](Docs/screenshots/vision-masked.png) | ![Models](Docs/screenshots/model-manager.png) |
+
 ## Status
 
-Milestones **M0–M4 (v0.1)** — native macOS 27 app running the pure-Swift FLiTo engine end to end.
+Milestones **M0–M5 polish (v0.1)** — native macOS 27 app running the pure-Swift FLiTo engine end to end.
 
 | Piece | Status |
 |---|---|
 | Pure-Swift MLX engine (`Packages/FlitoEngine`) | ✅ DiT-IMF (1-step, 4-step MF), flow-matching DiT + CFG + Euler/Heun (4-step DMD), SpatialDinov2, GaussianDecoderXv, SSLatentDecoder, TRELLIS sparse-structure decoder, PLY writer |
-| Parity tests vs Apple's reference MLX pipeline | ✅ 10 tests green (see `Packages/FlitoEngine/Tests`) |
-| Native preprocessing | ✅ Vision subject mask + crop/pad + alpha-weighted area resize (cos 1.0 vs reference) |
+| Parity tests vs Apple's reference MLX pipeline | ✅ 11 tests (skip automatically when weights/fixtures are absent, e.g. on CI) |
+| Native preprocessing | ✅ Vision subject mask + edge color decontamination + crop/pad + alpha-weighted area resize |
 | `flito-cli` | ✅ `info`, `generate` (any image, `--no-bg`, `--no-crop`, `--seed`) |
 | DesignSystem (`Packages/DesignSystem`) | ✅ Liquid Glass tokens + components, see `DESIGN.md` |
-| SplatViewport (`Packages/SplatViewport`) | ✅ MetalSplatter 1.0.1 wrapper, orbit/zoom camera, transparent over SwiftUI backdrop |
-| MetalStudio app (`App/MetalStudio`) | ✅ Studio (viewport, floating glass bar, input/result chips, generating overlay), Library sidebar with PLY reload, Inspector (model picker, options, seed, stats, export), Model Manager, empty state, drag-drop/paste/import, Vision masking |
-| SDF mesh decoder + FlexiCubes | ⏳ later |
-| Model download manager (HF) | ⏳ converted weights currently come from `tools/convert_weights.py` |
+| SplatViewport (`Packages/SplatViewport`) | ✅ MetalSplatter 1.0.1 wrapper, orbit/zoom camera, transparent over the window's studio backdrop |
+| MetalStudio app (`App/MetalStudio`) | ✅ Studio, Library sidebar (PLY reload), Inspector, Model Manager (HF checkpoint download + convert instructions), Settings, drag-drop / paste / Open With, generating overlay with elapsed time, export |
+| Release tooling | ✅ `scripts/build_app.sh [release]` (ad-hoc sign + notarization recipe), `.github/workflows/ci.yml` |
+| SDF mesh decoder + FlexiCubes (`.glb`) | ⏳ not yet ported |
+| Hosted converted weights | ⏳ currently produced locally by `tools/convert_weights.py` |
 
 ### Build & run the app
 
 ```bash
-xcodegen generate
-xcodebuild -project MetalStudio.xcodeproj -scheme MetalStudio -configuration Debug \
-  -derivedDataPath build -destination 'platform=macOS' build
+./scripts/build_app.sh            # Debug build (or: release)
 open build/Build/Products/Debug/MetalStudio.app
 ```
 
 The app looks for converted weights in (in order): `$METALSTUDIO_WEIGHTS_DIR`, the saved folder from
-Settings, `~/Library/Application Support/MetalStudio/weights`, or a `weights/` folder near the app bundle
-(the repo's `weights/` when built with `-derivedDataPath build`). Convert checkpoints with
-`tools/convert_weights.py` first.
+Settings / Model Manager, `~/Library/Application Support/MetalStudio/weights`, or a `weights/` folder near
+the app bundle (the repo's `weights/` when built with `-derivedDataPath build`). Convert checkpoints with
+`tools/convert_weights.py` first — the in-app **Model Manager** can download the original checkpoints from
+Apple's Hugging Face release and gives you the exact convert command.
 
 Dev/automation hooks: `METALSTUDIO_OPEN_IMAGE=<path>` imports an image at launch,
-`METALSTUDIO_AUTOGENERATE=1` starts generation automatically.
+`METALSTUDIO_AUTOGENERATE=1` starts generation automatically, `METALSTUDIO_SHOW_MODELS=1` opens the
+Model Manager.
 
 ## Repo layout
 

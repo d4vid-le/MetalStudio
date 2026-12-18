@@ -3,7 +3,8 @@ import MLX
 import Testing
 @testable import FlitoEngine
 
-@Test func voxelizationMatchesGolden() throws {
+@Test(.enabled(if: TestPaths.hasGolden("1step")))
+func voxelizationMatchesGolden() throws {
     let gdir = TestPaths.golden("1step")
     let initCoord = try loadArrays(url: gdir.appendingPathComponent("voxel_decoder.safetensors"))["init_coord"]!
     let golden = try loadArrays(url: gdir.appendingPathComponent("voxel_info.safetensors"))
@@ -23,7 +24,8 @@ import Testing
     print("[test] voxelization OK: \(myCu.count - 1) cells, max \(info.maxSeqLens)")
 }
 
-@Test func gaussianDecoderMatchesGolden() throws {
+@Test(.enabled(if: TestPaths.hasWeights("flito_1step") && TestPaths.hasGolden("1step")))
+func gaussianDecoderMatchesGolden() throws {
     let wdir = TestPaths.weights("flito_1step")
     let gdir = TestPaths.golden("1step")
     let manifest = try TestPaths.manifest(wdir)

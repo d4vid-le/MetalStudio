@@ -12,10 +12,10 @@ struct InspectorView: View {
                     VStack(alignment: .leading, spacing: 8) {
                         Label("No converted weights found", systemImage: "exclamationmark.triangle")
                             .font(.callout.weight(.medium))
-                        Text("Open Models & Settings to point MetalStudio at a folder of converted FLiTo weights.")
+                        Text("Point MetalStudio at a folder of converted FLiTo weights, or download and convert the released checkpoints.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
-                        SettingsLink { Text("Open Settings…") }
+                        Button("Open Model Manager…") { model.showModelManager = true }
                     }
                 } else {
                     VStack(alignment: .leading, spacing: 12) {
@@ -51,6 +51,10 @@ struct InspectorView: View {
                             Text(statusText).font(.caption).foregroundStyle(.secondary)
                         }
                     }
+                    Button { model.showModelManager = true } label: {
+                        Label("Manage Models…", systemImage: "square.stack.3d.up")
+                    }
+                    .controlSize(.small)
                 }
             } header: {
                 StageSectionHeader("Model", systemImage: "cpu")

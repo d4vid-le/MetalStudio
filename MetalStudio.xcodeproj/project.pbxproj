@@ -8,6 +8,7 @@
 
 /* Begin PBXBuildFile section */
 		0EA0A18184FE93B23E3E6FEF /* SplatIO in Frameworks */ = {isa = PBXBuildFile; productRef = 957C55CD31D00C0E6F790E7D /* SplatIO */; };
+		11B2E9FBBAB444390EDFD926 /* ModelManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A4F42EE19DE5BC739A4B46 /* ModelManager.swift */; };
 		1B6EE5E624D5D283C7FB1ED8 /* FlitoEngine in Frameworks */ = {isa = PBXBuildFile; productRef = AE3E5A16D34B4E56D7F0E060 /* FlitoEngine */; };
 		279F3DF93B6E289DBBEACB29 /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB92C46CCA2D680CA022A0B7 /* AppModel.swift */; };
 		282A6E8F159F4E1959AC1207 /* GenerationRunner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1804594C5EE7C9E40A0ED4B2 /* GenerationRunner.swift */; };
@@ -35,8 +36,10 @@
 		AC2F357253246161F06C2F68 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		C799E45B63B24BAE478B9E52 /* FlitoEngine */ = {isa = PBXFileReference; lastKnownFileType = folder; name = FlitoEngine; path = Packages/FlitoEngine; sourceTree = SOURCE_ROOT; };
 		C7D0C025B550B6F098446A93 /* InspectorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InspectorView.swift; sourceTree = "<group>"; };
+		D1BFB8069A94EDFF2AF45060 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		EA24C262DD4419BD344AF5EA /* StudioView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StudioView.swift; sourceTree = "<group>"; };
 		EB92C46CCA2D680CA022A0B7 /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		F1A4F42EE19DE5BC739A4B46 /* ModelManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ModelManager.swift; sourceTree = "<group>"; };
 		F7744E87C0E9F219536D162A /* LibrarySidebar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibrarySidebar.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
@@ -80,9 +83,11 @@
 				27EBF0D2E2709BFAA4A1BB08 /* Assets.xcassets */,
 				1804594C5EE7C9E40A0ED4B2 /* GenerationRunner.swift */,
 				995002DC39A8A28EE9780D85 /* ImageUtils.swift */,
+				D1BFB8069A94EDFF2AF45060 /* Info.plist */,
 				C7D0C025B550B6F098446A93 /* InspectorView.swift */,
 				F7744E87C0E9F219536D162A /* LibrarySidebar.swift */,
 				674D7B6A7CCAEAB30C54A09E /* MetalStudioApp.swift */,
+				F1A4F42EE19DE5BC739A4B46 /* ModelManager.swift */,
 				82BE4D1686E1F089867627BE /* RootView.swift */,
 				AC2F357253246161F06C2F68 /* SettingsView.swift */,
 				EA24C262DD4419BD344AF5EA /* StudioView.swift */,
@@ -195,6 +200,7 @@
 				B584ADD740526F674CB6ABFE /* InspectorView.swift in Sources */,
 				975F41C50680B0E7F04E605B /* LibrarySidebar.swift in Sources */,
 				466F13E867750A757E2F927B /* MetalStudioApp.swift in Sources */,
+				11B2E9FBBAB444390EDFD926 /* ModelManager.swift in Sources */,
 				7185A75292B71DEA7C7AB357 /* RootView.swift in Sources */,
 				358F51EC0C2F0A56F5B4F433 /* SettingsView.swift in Sources */,
 				BEB6B3AF937E4F2E75C59B3F /* StudioView.swift in Sources */,
@@ -343,10 +349,8 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = NO;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = MetalStudio;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.graphics-design";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Research use only. FLiTo weights are licensed under the Apple Machine Learning Research Model License.";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/MetalStudio/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",
@@ -366,10 +370,8 @@
 				COMBINE_HIDPI_IMAGES = YES;
 				CURRENT_PROJECT_VERSION = 1;
 				ENABLE_PREVIEWS = NO;
-				GENERATE_INFOPLIST_FILE = YES;
-				INFOPLIST_KEY_CFBundleDisplayName = MetalStudio;
-				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.graphics-design";
-				INFOPLIST_KEY_NSHumanReadableCopyright = "Research use only. FLiTo weights are licensed under the Apple Machine Learning Research Model License.";
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = App/MetalStudio/Info.plist;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/../Frameworks",

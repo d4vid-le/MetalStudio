@@ -78,6 +78,9 @@ final class AppModel {
     var lastCells = 0
     var lastGaussians = 0
 
+    // MARK: Sheets
+    var showModelManager = false
+
     // MARK: Viewport
     var splatSource: SplatSource = .none
     var autoRotate = false
@@ -237,6 +240,7 @@ final class AppModel {
         if let path = env["METALSTUDIO_OPEN_IMAGE"] {
             importImage(url: URL(fileURLWithPath: path))
         }
+        if env["METALSTUDIO_SHOW_MODELS"] == "1" { showModelManager = true }
         if env["METALSTUDIO_AUTOGENERATE"] == "1", inputImage != nil, !isGenerating {
             Task {
                 try? await Task.sleep(for: .milliseconds(700))

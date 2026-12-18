@@ -3,7 +3,8 @@ import MLX
 import Testing
 @testable import FlitoEngine
 
-@Test func endToEndPipelineMatchesGoldenLatentAndProducesPLY() throws {
+@Test(.enabled(if: TestPaths.hasWeights("flito_1step") && TestPaths.hasGolden("1step")))
+func endToEndPipelineMatchesGoldenLatentAndProducesPLY() throws {
     let wdir = TestPaths.weights("flito_1step")
     let gdir = TestPaths.golden("1step")
     let tLoad = Date()

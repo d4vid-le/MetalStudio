@@ -7,6 +7,7 @@ struct RootView: View {
     @State private var columnVisibility: NavigationSplitViewVisibility = .all
 
     var body: some View {
+        @Bindable var model = model
         NavigationSplitView(columnVisibility: $columnVisibility) {
             LibrarySidebar()
                 .navigationSplitViewColumnWidth(min: 220, ideal: 252, max: 320)
@@ -34,8 +35,15 @@ struct RootView: View {
                 .help("Show or hide the inspector")
             }
         }
+        .containerBackground(for: .window) { StudioBackdrop() }
+        .sheet(isPresented: $model.showModelManager) {
+            ModelManagerView().environment(model).preferredColorScheme(.dark)
+        }
         .navigationTitle("MetalStudio")
         .task { model.handleLaunchEnvironment() }
+        .onOpenURL { url in
+            if url.isFileURL { model.importImage(url: url) }
+        }
         .alert("Something went wrong", isPresented: Binding(
             get: { model.errorMessage != nil },
             set: { if !$0 { model.errorMessage = nil } })) {

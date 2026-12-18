@@ -15,6 +15,14 @@ enum TestPaths {
     static func weights(_ name: String) -> URL { repoRoot.appendingPathComponent("weights/\(name)") }
     static func golden(_ name: String) -> URL { repoRoot.appendingPathComponent("Fixtures/golden_\(name)") }
 
+    /// True when converted weights are present (they are gitignored; CI skips weight-dependent tests).
+    static func hasWeights(_ name: String) -> Bool {
+        FileManager.default.fileExists(atPath: weights(name).appendingPathComponent("manifest.json").path)
+    }
+    static func hasGolden(_ name: String) -> Bool {
+        FileManager.default.fileExists(atPath: golden(name).appendingPathComponent("manifest.json").path)
+    }
+
     static func manifest(_ weightsDir: URL) throws -> FlitoManifest {
         let data = try Data(contentsOf: weightsDir.appendingPathComponent("manifest.json"))
         let dec = JSONDecoder()
@@ -32,7 +40,8 @@ func cosineSimilarity(_ a: MLXArray, _ b: MLXArray) -> Float {
     return dot / (na * nb)
 }
 
-@Test func ditIMFForwardMatchesGolden() throws {
+@Test(.enabled(if: TestPaths.hasWeights("flito_1step") && TestPaths.hasGolden("1step")))
+func ditIMFForwardMatchesGolden() throws {
     let wdir = TestPaths.weights("flito_1step")
     let gdir = TestPaths.golden("1step")
     let manifest = try TestPaths.manifest(wdir)

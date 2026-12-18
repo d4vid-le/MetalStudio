@@ -4,7 +4,8 @@ import MLX
 import Testing
 @testable import FlitoEngine
 
-@Test func preprocessMatchesGoldenOnAlphaImage() throws {
+@Test(.enabled(if: TestPaths.hasGolden("1step")))
+func preprocessMatchesGoldenOnAlphaImage() throws {
     let gdir = TestPaths.golden("1step")
     let loaded = try RGBAImageIO.loadStraightRGBA8(url: gdir.appendingPathComponent("input_rgba.png"))
     #expect(loaded.width == 640 && loaded.height == 480)
@@ -24,7 +25,8 @@ import Testing
     #expect(meanD < 2e-3)
 }
 
-@Test func visionSubjectMaskFindsForeground() async throws {
+@Test(.enabled(if: TestPaths.hasGolden("1step")))
+func visionSubjectMaskFindsForeground() async throws {
     let gdir = TestPaths.golden("1step")
     let loaded = try RGBAImageIO.loadStraightRGBA8(url: gdir.appendingPathComponent("input_rgba.png"))
     let w = loaded.width, h = loaded.height
@@ -58,4 +60,42 @@ import Testing
     print("[test] Vision mask centroid=(\(cx), \(cy))")
     #expect(cx > 200 && cx < 450)
     #expect(cy > 150 && cy < 330)
+}
+
+@Test(.enabled(if: TestPaths.hasGolden("1step")))
+func decontaminationRemovesBackgroundFringe() async throws {
+    // Opaque image: orange sphere + blue box on white -> Vision mask -> preprocess with decontamination
+    let gdir = TestPaths.golden("1step")
+    let loaded = try RGBAImageIO.loadStraightRGBA8(url: gdir.appendingPathComponent("opaque_input.png"))
+    let w = loaded.width, h = loaded.height
+    let cs = CGColorSpace(name: CGColorSpace.sRGB)!
+    var pixels = loaded.rgba
+    let cg: CGImage = pixels.withUnsafeMutableBytes { ptr in
+        let ctx = CGContext(data: ptr.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4,
+                            space: cs, bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue)!
+        return ctx.makeImage()!
+    }
+    let (mask, _, _) = try await SubjectMask.alphaMask(cgImage: cg)
+    var opts = PreprocessOptions()
+    let out = Preprocess.preprocess(rgba: loaded.rgba, width: w, height: h, options: opts, externalAlpha: mask)
+    eval(out)
+    let f: [Float] = out.asArray(Float.self)
+    // Look at edge pixels (alpha in 0.2..0.8): without decontamination they are washed-out white-ish.
+    var satSum: Float = 0, count = 0
+    var whiteish = 0
+    for i in 0..<(518 * 518) {
+        let a = f[i * 4 + 3]
+        if a > 0.2 && a < 0.8 {
+            let r = f[i * 4], g = f[i * 4 + 1], b = f[i * 4 + 2]
+            let mx = max(r, max(g, b)), mn = min(r, min(g, b))
+            let sat = mx > 0 ? (mx - mn) / mx : 0
+            satSum += sat; count += 1
+            if mn > 0.72 && (mx - mn) < 0.12 { whiteish += 1 }
+        }
+    }
+    let avgSat = count > 0 ? satSum / Float(count) : 0
+    print("[test] edge pixels: count=\(count) avgSaturation=\(avgSat) whiteish=\(whiteish)")
+    #expect(count > 50)
+    #expect(avgSat > 0.35)       // foreground (orange/blue) colors, not washed-out white
+    #expect(Double(whiteish) / Double(max(1, count)) < 0.15)
 }

@@ -10,8 +10,8 @@ struct StudioView: View {
 
     var body: some View {
         ZStack {
-            StudioBackdrop()
-                .backgroundExtensionEffect()
+            // The studio backdrop is the window's container background, so the glass sidebar and
+            // inspector float over the same scene (macOS 27 edge-to-edge Liquid Glass).
             SplatViewportView(source: model.splatSource, autoRotate: model.autoRotate, resetToken: model.resetToken)
                 .ignoresSafeArea()
             if !model.hasResult && !model.isGenerating {
@@ -30,12 +30,23 @@ struct StudioView: View {
         .overlay(alignment: .bottom) { FloatingControlBar() }
         .overlay {
             if isDropTargeted {
-                Rectangle()
-                    .strokeBorder(Color.accentColor.opacity(0.9), lineWidth: 3)
-                    .background(Color.accentColor.opacity(0.06))
-                    .allowsHitTesting(false)
+                ZStack {
+                    Rectangle()
+                        .strokeBorder(Color.accentColor.opacity(0.9), lineWidth: 3)
+                        .background(Color.accentColor.opacity(0.06))
+                    HStack(spacing: 8) {
+                        Image(systemName: "photo.badge.arrow.down")
+                        Text("Drop image to import").font(.headline)
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 14)
+                    .glassEffect(.regular, in: .capsule)
+                }
+                .allowsHitTesting(false)
+                .transition(.opacity)
             }
         }
+        .animation(reduceMotion ? nil : Tokens.Motion.quick, value: isDropTargeted)
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first(where: { $0.isFileURL }) else { return false }
             model.importImage(url: url)
@@ -94,9 +105,12 @@ struct EmptyStudioView: View {
                     .font(.footnote)
                     .foregroundStyle(.tertiary)
             } else {
-                Label("No converted weights found — open Models & Settings to locate them.", systemImage: "exclamationmark.triangle")
-                    .font(.footnote)
-                    .foregroundStyle(.tertiary)
+                Button { model.showModelManager = true } label: {
+                    Label("No converted weights found — open Model Manager", systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.tertiary)
             }
         }
         .padding(48)
@@ -208,23 +222,32 @@ struct FloatingControlBar: View {
 
 struct GeneratingOverlay: View {
     @Environment(AppModel.self) private var model
+    @State private var startedAt = Date()
 
     var body: some View {
-        VStack(spacing: 14) {
-            ProgressView()
-                .controlSize(.large)
-            VStack(spacing: 4) {
-                Text(model.stageTitle)
-                    .font(.headline)
-                    .contentTransition(.opacity)
-                Text(model.stageDetail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        TimelineView(.periodic(from: startedAt, by: 0.2)) { context in
+            let elapsed = max(0, context.date.timeIntervalSince(startedAt))
+            VStack(spacing: 14) {
+                ProgressView()
+                    .controlSize(.large)
+                VStack(spacing: 4) {
+                    Text(model.stageTitle)
+                        .font(.headline)
+                        .contentTransition(.opacity)
+                    Text(model.stageDetail)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Text(String(format: "%.1f s", elapsed))
+                    .font(.system(.caption, design: .monospaced).weight(.medium))
+                    .foregroundStyle(.tertiary)
+                    .contentTransition(.numericText())
             }
+            .padding(.horizontal, 36)
+            .padding(.vertical, 24)
+            .frame(minWidth: 330)
         }
-        .padding(.horizontal, 36)
-        .padding(.vertical, 26)
-        .frame(minWidth: 320)
+        .onAppear { startedAt = Date() }
         .glassEffect(.regular, in: .rect(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Generating: \(model.stageTitle)")

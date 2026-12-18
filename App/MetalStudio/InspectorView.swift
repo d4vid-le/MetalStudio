@@ -8,53 +8,36 @@ struct InspectorView: View {
         @Bindable var model = model
         Form {
             Section {
-                if model.models.isEmpty {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Label("No converted weights found", systemImage: "exclamationmark.triangle")
-                            .font(.callout.weight(.medium))
-                        Text("Point MetalStudio at a folder of converted FLiTo weights, or download and convert the released checkpoints.")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Button("Open Model Manager…") { model.showModelManager = true }
-                    }
-                } else {
-                    VStack(alignment: .leading, spacing: 12) {
-                        ForEach(model.models) { m in
-                            Button {
-                                model.selectedModelID = m.id
-                            } label: {
-                                HStack(alignment: .top, spacing: 10) {
-                                    Image(systemName: model.selectedModelID == m.id ? "largecircle.fill.circle" : "circle")
-                                        .font(.system(size: 16))
-                                        .foregroundStyle(model.selectedModelID == m.id ? Color.accentColor : Color.secondary)
-                                        .padding(.top, 1)
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(m.displayName).font(.callout.weight(.medium)).foregroundStyle(.primary)
-                                        Text(m.tagline).font(.caption).foregroundStyle(.secondary)
-                                    }
-                                    Spacer(minLength: 0)
+                VStack(alignment: .leading, spacing: 12) {
+                    ForEach(model.models) { m in
+                        Button {
+                            model.selectedModelID = m.id
+                        } label: {
+                            HStack(alignment: .top, spacing: 10) {
+                                Image(systemName: model.selectedModelID == m.id ? "largecircle.fill.circle" : "circle")
+                                    .font(.system(size: 16))
+                                    .foregroundStyle(model.selectedModelID == m.id ? Color.accentColor : Color.secondary)
+                                    .padding(.top, 1)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Text(m.displayName).font(.callout.weight(.medium)).foregroundStyle(.primary)
+                                    Text(m.tagline).font(.caption).foregroundStyle(.secondary)
                                 }
-                                .contentShape(Rectangle())
+                                Spacer(minLength: 0)
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel("\(m.displayName), \(m.tagline)")
-                            .accessibilityAddTraits(model.selectedModelID == m.id ? [.isButton, .isSelected] : .isButton)
+                            .contentShape(Rectangle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(m.displayName), \(m.tagline)")
+                        .accessibilityAddTraits(model.selectedModelID == m.id ? [.isButton, .isSelected] : .isButton)
                     }
+                }
 
-                    if let m = model.selectedModel {
-                        Text(m.details)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        HStack(spacing: 6) {
-                            Circle().fill(statusColor).frame(width: 7, height: 7)
-                            Text(statusText).font(.caption).foregroundStyle(.secondary)
-                        }
-                    }
-                    Button { model.showModelManager = true } label: {
-                        Label("Manage Models…", systemImage: "square.stack.3d.up")
-                    }
-                    .controlSize(.small)
+                HStack(spacing: 6) {
+                    Circle().fill(statusColor).frame(width: 7, height: 7)
+                    Text(statusText).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                    Spacer(minLength: 8)
+                    Button("Manage Models…") { model.showModelManager = true }
+                        .controlSize(.small)
                 }
             } header: {
                 StageSectionHeader("Model", systemImage: "cpu")
@@ -63,9 +46,6 @@ struct InspectorView: View {
             Section {
                 Toggle("Remove Background", isOn: $model.removeBackground)
                 Toggle("Crop to Subject", isOn: $model.cropToSubject)
-                Text("On-device Vision subject masking. Turn both off to keep the full frame.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
                 HStack {
                     Text("Seed")
                     Spacer()
@@ -92,14 +72,6 @@ struct InspectorView: View {
                 .controlSize(.large)
                 .disabled(model.inputImage == nil || model.isGenerating || model.models.isEmpty)
                 .keyboardShortcut(.return, modifiers: .command)
-
-                if model.inputImage == nil {
-                    Text("Import, drop, or paste an image to begin.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            } header: {
-                StageSectionHeader("Generate", systemImage: "sparkles")
             }
 
             if model.hasResult, let t = model.lastTimings {
@@ -119,14 +91,9 @@ struct InspectorView: View {
                     StageSectionHeader("Result", systemImage: "cube.transparent")
                 }
             }
-
-            Section {
-                Text("FLiTo weights are licensed under Apple's Machine Learning Research Model License — research use only. MetalStudio never bundles weights.")
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
         }
         .formStyle(.grouped)
+        .scrollIndicators(.hidden)
     }
 
     private var statusColor: Color {
@@ -140,10 +107,10 @@ struct InspectorView: View {
 
     private var statusText: String {
         switch model.engineStatus {
-        case .ready: return "Engine ready · MLX on GPU"
+        case .ready: return "Engine ready · MLX"
         case .loading: return "Loading engine…"
-        case .failed(let msg): return "Engine failed: \(msg.prefix(80))"
-        case .idle: return "Engine loads on first generate"
+        case .failed: return "Engine failed"
+        case .idle: return "Loads on first generate"
         }
     }
 }

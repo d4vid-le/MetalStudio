@@ -31,6 +31,7 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
 
     // Camera (orbit around `target`)
     private var target = SIMD3<Float>(0, 0, 0)
+    private var homeTarget = SIMD3<Float>(0, 0, 0)
     private var framingRadius: Float = 1.0
     private var zoomFactor: Float = 1.0
     private var yaw: Float = 0.42
@@ -81,6 +82,25 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
         yaw = 0.42
         pitch = 0.14
         zoomFactor = 1.0
+        target = homeTarget
+    }
+
+    /// Right-drag pan: moves the orbit target in the camera's screen plane so the model follows the cursor.
+    /// `dx`/`dy` are in view points (positive dx = right, positive dy = up).
+    public func pan(dx: Float, dy: Float) {
+        guard let view else { return }
+        let fovY = fovYDegrees * .pi / 180
+        let drawable = view.drawableSize
+        let aspect = Float(drawable.width / max(1, drawable.height))
+        let fit = framingRadius / tan(fovY * 0.5) * 1.18 / min(1, aspect)
+        let distance = fit * zoomFactor
+        let viewHeightPoints = Float(max(1, view.bounds.height))
+        let worldPerPoint = 2 * distance * tan(fovY * 0.5) / viewHeightPoints
+        // Camera basis in display space for the current orbit angles
+        let f = simd_normalize(-SIMD3<Float>(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw)))
+        let s = simd_normalize(simd_cross(f, SIMD3<Float>(0, 1, 0)))
+        let u = simd_cross(s, f)
+        target = target - s * (dx * worldPerPoint) - u * (dy * worldPerPoint)
     }
 
     // MARK: Loading
@@ -141,6 +161,7 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
         guard generation == loadGeneration else { return }
         let c4 = worldToDisplay * SIMD4<Float>(center, 1)
         self.target = SIMD3<Float>(c4.x, c4.y, c4.z)
+        self.homeTarget = self.target
         self.framingRadius = radius
         self.zoomFactor = 1.0
         self.splatCount = points.count

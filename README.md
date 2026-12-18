@@ -43,9 +43,13 @@ the app bundle (the repo's `weights/` when built with `-derivedDataPath build`).
 `tools/convert_weights.py` first — the in-app **Model Manager** can download the original checkpoints from
 Apple's Hugging Face release and gives you the exact convert command.
 
+Viewport controls: drag to orbit, right-drag to pan, scroll/pinch to zoom, ⌘0 resets the camera,
+⇧⌘T toggles the turntable. With the inspector hidden, the floating glass bar reveals Import · Generate ·
+Reset View · Export on the 3D plane (when panels are visible those actions live only in the inspector).
+
 Dev/automation hooks: `METALSTUDIO_OPEN_IMAGE=<path>` imports an image at launch,
-`METALSTUDIO_AUTOGENERATE=1` starts generation automatically, `METALSTUDIO_SHOW_MODELS=1` opens the
-Model Manager.
+`METALSTUDIO_AUTOGENERATE=<n>` starts generation automatically (n times), `METALSTUDIO_SHOW_MODELS=1`
+opens the Model Manager, `METALSTUDIO_FOCUS=1` launches with both side panels hidden.
 
 ## Repo layout
 

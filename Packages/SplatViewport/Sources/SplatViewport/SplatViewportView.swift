@@ -108,6 +108,26 @@ public final class SplatMTKView: MTKView {
         lastDragPoint = nil
     }
 
+    // Right-drag pans the model in the view plane.
+    public override func rightMouseDown(with event: NSEvent) {
+        lastDragPoint = event.locationInWindow
+        window?.makeFirstResponder(self)
+    }
+
+    public override func rightMouseDragged(with event: NSEvent) {
+        let p = event.locationInWindow
+        if let last = lastDragPoint {
+            renderer?.pan(dx: Float(p.x - last.x), dy: Float(p.y - last.y))
+        }
+        lastDragPoint = p
+    }
+
+    public override func rightMouseUp(with event: NSEvent) {
+        lastDragPoint = nil
+    }
+
+    public override func menu(for event: NSEvent) -> NSMenu? { nil }
+
     public override func scrollWheel(with event: NSEvent) {
         renderer?.zoom(delta: Float(event.scrollingDeltaY) * (event.hasPreciseScrollingDeltas ? 0.004 : 0.08))
     }

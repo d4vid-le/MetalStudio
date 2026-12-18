@@ -102,7 +102,7 @@ MetalStudio looks for weights in: `$METALSTUDIO_WEIGHTS_DIR`, the folder saved i
 |---|---|---|
 | **FLiTo 1-step** | 1 | MeanFlow-distilled, fastest — the default |
 | **FLiTo 4-step · MF init** | 4 | Euler flow matching, MeanFlow init |
-| **FLiTo 4-step · DMD init** | 4 | Euler flow matching, DMD init |
+| **FLiTo 4-step · DMD init** | 4 | Euler flow matching, DMD init — best quality/speed balance (cleanest faces & detail) |
 | **LiTo FM teacher** | 25 + CFG 3.0 | Heun sampler, highest quality, slow |
 
 ### Keyboard shortcuts

@@ -85,6 +85,7 @@ final class AppModel {
     var splatSource: SplatSource = .none
     var autoRotate = false
     var resetToken = 0
+    var viewMode: SplatViewMode = .standard
     var hasResult: Bool { if case .none = splatSource { return false } else { return true } }
 
     // MARK: Library
@@ -241,6 +242,7 @@ final class AppModel {
             importImage(url: URL(fileURLWithPath: path))
         }
         if env["METALSTUDIO_SHOW_MODELS"] == "1" { showModelManager = true }
+        if let vm = env["METALSTUDIO_VIEWMODE"], let mode = SplatViewMode(rawValue: vm) { viewMode = mode }
         if let count = Int(env["METALSTUDIO_AUTOGENERATE"] ?? ""), count > 0, inputImage != nil, !isGenerating {
             Task {
                 for i in 0..<count {

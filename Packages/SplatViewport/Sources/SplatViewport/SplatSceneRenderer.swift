@@ -9,6 +9,13 @@ import FlitoEngine
 
 private let fovYDegrees: Float = 36
 
+/// How the viewport renders the current result.
+public enum SplatViewMode: String, CaseIterable, Sendable, Equatable {
+    case standard
+    case clay
+    case wireframe
+}
+
 /// FLiTo's generated world frame is Z-up: +Z is image-up (height), +Y is image-right, +X is depth
 /// (the canonical front view is from +X with up +Z — Apple's web viewer converts this with a -90° X
 /// rotation and starts its camera on +X). This cyclic permutation maps the photo's right to +X,
@@ -44,6 +51,14 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
     private var loadTask: Task<Void, Never>?
     private var loadGeneration = 0
     public private(set) var splatCount: Int = 0
+
+    // View modes (standard / clay / wireframe) — each mode gets its own cached chunk
+    private var activeMode: SplatViewMode = .standard
+    private var basePoints: [SplatPoint] = []
+    private var rawCenter = SIMD3<Float>(0, 0, 0)
+    private var chunkIDs: [SplatViewMode: ChunkID] = [:]
+    private var modeTask: Task<Void, Never>?
+    private var modeGeneration = 0
 
     public init?(view: MTKView) {
         guard let device = view.device, let queue = device.makeCommandQueue() else { return nil }
@@ -96,7 +111,6 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
         let distance = fit * zoomFactor
         let viewHeightPoints = Float(max(1, view.bounds.height))
         let worldPerPoint = 2 * distance * tan(fovY * 0.5) / viewHeightPoints
-        // Camera basis in display space for the current orbit angles
         let f = simd_normalize(-SIMD3<Float>(cos(pitch) * sin(yaw), sin(pitch), cos(pitch) * cos(yaw)))
         let s = simd_normalize(simd_cross(f, SIMD3<Float>(0, 1, 0)))
         let u = simd_cross(s, f)
@@ -107,12 +121,15 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
 
     public func setSource(_ source: SplatSource) {
         loadTask?.cancel()
+        modeTask?.cancel()
         loadGeneration += 1
         let gen = loadGeneration
         switch source {
         case .none:
             hasContent = false
             splatCount = 0
+            basePoints = []
+            chunkIDs.removeAll()
             let s = splat
             loadTask = Task { await s?.removeAllChunks() }
         case .ply(let url):
@@ -153,12 +170,19 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
         let center = (lo + hi) * 0.5
         let extent = simd_length(hi - lo)
         let radius = max(0.05, extent * 0.5)
-        let chunk = try SplatChunk(device: device, from: points)
-        guard generation == loadGeneration else { return }
+
         await splat.removeAllChunks()
         guard generation == loadGeneration else { return }
-        _ = await splat.addChunk(chunk)
+        chunkIDs.removeAll()
+        modeGeneration += 1
+        basePoints = points
+        rawCenter = center
+
+        let standardChunk = try SplatChunk(device: device, from: points)
+        let standardID = await splat.addChunk(standardChunk, enabled: activeMode == .standard)
         guard generation == loadGeneration else { return }
+        chunkIDs[.standard] = standardID
+
         let c4 = worldToDisplay * SIMD4<Float>(center, 1)
         self.target = SIMD3<Float>(c4.x, c4.y, c4.z)
         self.homeTarget = self.target
@@ -166,6 +190,59 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
         self.zoomFactor = 1.0
         self.splatCount = points.count
         self.hasContent = true
+        if activeMode != .standard { applyActiveMode() }
+    }
+
+    // MARK: View modes
+
+    public func setViewMode(_ mode: SplatViewMode) {
+        guard mode != activeMode else { return }
+        activeMode = mode
+        applyActiveMode()
+    }
+
+    private func applyActiveMode() {
+        guard hasContent, let splat else { return }
+        let mode = activeMode
+        modeGeneration += 1
+        let gen = modeGeneration
+        modeTask?.cancel()
+        if chunkIDs[mode] != nil {
+            // Already built: just toggle chunk visibility (instant)
+            modeTask = Task { [weak self] in
+                guard let self, gen == self.modeGeneration else { return }
+                await self.toggleChunks(active: mode)
+            }
+            return
+        }
+        let base = basePoints
+        let center = rawCenter
+        modeTask = Task { [weak self] in
+            let pts = await Task.detached(priority: .userInitiated) {
+                Self.transform(points: base, mode: mode, center: center)
+            }.value
+            guard let self, !Task.isCancelled, gen == self.modeGeneration, self.activeMode == mode else { return }
+            do {
+                let chunk = try SplatChunk(device: self.device, from: pts)
+                guard gen == self.modeGeneration, self.activeMode == mode else { return }
+                let id = await splat.addChunk(chunk, enabled: true)
+                guard gen == self.modeGeneration, self.activeMode == mode else {
+                    await splat.setChunkEnabled(id, enabled: false)
+                    return
+                }
+                self.chunkIDs[mode] = id
+                await self.toggleChunks(active: mode)
+            } catch {
+                NSLog("View mode \(mode.rawValue) build failed: \(error)")
+            }
+        }
+    }
+
+    private func toggleChunks(active: SplatViewMode) async {
+        guard let splat else { return }
+        for (mode, id) in chunkIDs {
+            await splat.setChunkEnabled(id, enabled: mode == active)
+        }
     }
 
     nonisolated static func splatPoints(from cloud: GaussianCloud) -> [SplatPoint] {
@@ -197,6 +274,53 @@ public final class SplatSceneRenderer: NSObject, MTKViewDelegate {
                 rotation: rot))
         }
         return points
+    }
+
+    /// Builds the point set for a view mode from the standard splats.
+    nonisolated static func transform(points: [SplatPoint], mode: SplatViewMode,
+                                      center: SIMD3<Float>) -> [SplatPoint] {
+        switch mode {
+        case .standard:
+            return points
+        case .clay:
+            // Matte sculpting-clay look: single neutral albedo, radial normals, one key light from
+            // upper-left-front (display space converted into the LiTo world frame).
+            let ld = simd_normalize(SIMD3<Float>(-0.34, 0.52, 0.78))
+            let lightW = simd_normalize(SIMD3<Float>(ld.z, ld.x, ld.y))  // M^T * ld
+            let base = SIMD3<Float>(0.84, 0.80, 0.75)
+            let ambient: Float = 0.42
+            let diffuse: Float = 0.62
+            var out = [SplatPoint]()
+            out.reserveCapacity(points.count)
+            for p in points {
+                let n = simd_normalize(p.position - center)
+                let ndl = max(0, simd_dot(n, lightW))
+                let shade = min(1, ambient + diffuse * ndl)
+                let rgb = simd_min(base * shade, SIMD3<Float>(repeating: 1))
+                let sh0 = (rgb - 0.5) / SplatPoint.Color.SH_C0
+                out.append(SplatPoint(position: p.position, color: .sphericalHarmonicFloat([sh0]),
+                                      opacity: p.opacity, scale: p.scale, rotation: p.rotation))
+            }
+            return out
+        case .wireframe:
+            // Wireframe / point-cloud inspection view: a sparse subset of splat centers rendered as
+            // crisp monochrome dots (cool white, view-independent).
+            let col = SIMD3<Float>(0.72, 0.89, 1.0)
+            let sh0 = (col - 0.5) / SplatPoint.Color.SH_C0
+            let dot = SplatPoint.Scale.linearFloat(SIMD3<Float>(repeating: 0.0055))
+            let op = SplatPoint.Opacity.linearFloat(0.95)
+            let stride = max(1, points.count / 4000)
+            var out = [SplatPoint]()
+            out.reserveCapacity(points.count / stride + 1)
+            var i = 0
+            while i < points.count {
+                let p = points[i]
+                out.append(SplatPoint(position: p.position, color: .sphericalHarmonicFloat([sh0]),
+                                      opacity: op, scale: dot, rotation: p.rotation))
+                i += stride
+            }
+            return out
+        }
     }
 
     // MARK: MTKViewDelegate

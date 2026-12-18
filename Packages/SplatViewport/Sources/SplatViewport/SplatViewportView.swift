@@ -25,11 +25,14 @@ public struct SplatViewportView: NSViewRepresentable {
     public var source: SplatSource
     public var autoRotate: Bool
     public var resetToken: Int
+    public var viewMode: SplatViewMode
 
-    public init(source: SplatSource, autoRotate: Bool = false, resetToken: Int = 0) {
+    public init(source: SplatSource, autoRotate: Bool = false, resetToken: Int = 0,
+                viewMode: SplatViewMode = .standard) {
         self.source = source
         self.autoRotate = autoRotate
         self.resetToken = resetToken
+        self.viewMode = viewMode
     }
 
     public func makeCoordinator() -> Coordinator { Coordinator() }
@@ -39,6 +42,7 @@ public struct SplatViewportView: NSViewRepresentable {
         var lastSource: SplatSource = .none
         var lastResetToken: Int = 0
         var lastAutoRotate: Bool = false
+        var lastViewMode: SplatViewMode = .standard
     }
 
     public func makeNSView(context: Context) -> SplatMTKView {
@@ -72,6 +76,10 @@ public struct SplatViewportView: NSViewRepresentable {
         if context.coordinator.lastResetToken != resetToken {
             context.coordinator.lastResetToken = resetToken
             renderer.resetCamera()
+        }
+        if context.coordinator.lastViewMode != viewMode {
+            context.coordinator.lastViewMode = viewMode
+            renderer.setViewMode(viewMode)
         }
     }
 }

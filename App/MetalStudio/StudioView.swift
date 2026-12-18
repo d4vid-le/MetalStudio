@@ -16,7 +16,8 @@ struct StudioView: View {
         ZStack {
             // The studio backdrop is the window's container background, so the glass sidebar and
             // inspector float over the same scene (macOS 27 edge-to-edge Liquid Glass).
-            SplatViewportView(source: model.splatSource, autoRotate: model.autoRotate, resetToken: model.resetToken)
+            SplatViewportView(source: model.splatSource, autoRotate: model.autoRotate,
+                              resetToken: model.resetToken, viewMode: model.viewMode)
                 .ignoresSafeArea()
                 .accessibilityLabel(model.hasResult ? "3D viewport with \(model.lastGaussians) gaussian splats" : "3D viewport, empty")
             if !model.hasResult && !model.isGenerating {
@@ -31,7 +32,7 @@ struct StudioView: View {
         .animation(reduceMotion ? nil : Tokens.Motion.standard, value: model.hasResult)
         .animation(reduceMotion ? nil : Tokens.Motion.quick, value: model.isGenerating)
         .overlay(alignment: .bottom) {
-            FloatingControlBar(controlsOnPlane: controlsOnPlane)
+            BottomBar(controlsOnPlane: controlsOnPlane)
         }
         .overlay {
             if isDropTargeted {
@@ -123,12 +124,13 @@ struct EmptyStudioView: View {
     }
 }
 
-// MARK: - Floating bottom control bar (Liquid Glass)
-// Panels visible: only Reset View (the inspector owns Import / Generate / Export).
-// Panels hidden: Import · Generate · Reset View · Export reveal on the plane.
+// MARK: - Floating bottom bar (Liquid Glass)
+// One row at bottom center: [Import · Generate] (only when the inspector is hidden) ·
+// Reset View (icon only) · view-mode bubble switcher · [Export] (only when the inspector is hidden).
 
-struct FloatingControlBar: View {
+struct BottomBar: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var controlsOnPlane: Bool
 
     var body: some View {
@@ -142,9 +144,7 @@ struct FloatingControlBar: View {
                         .buttonStyle(.glass)
                         .controlSize(.large)
                         .help("Import an image (⌘O)")
-                    }
 
-                    if controlsOnPlane {
                         Button { model.generate() } label: {
                             Label(model.hasResult ? "Regenerate" : "Generate", systemImage: "sparkles")
                         }
@@ -156,11 +156,18 @@ struct FloatingControlBar: View {
 
                     if model.hasResult {
                         Button { model.resetToken += 1 } label: {
-                            Label("Reset View", systemImage: "viewfinder")
+                            Image(systemName: "viewfinder")
+                                .font(.system(size: 16, weight: .medium))
                         }
                         .buttonStyle(.glass)
                         .controlSize(.large)
                         .help("Reset the camera (⌘0)")
+                        .accessibilityLabel("Reset View")
+
+                        if !model.isGenerating {
+                            ViewModeSwitcher()
+                                .transition(.opacity)
+                        }
                     }
 
                     if controlsOnPlane {
@@ -174,6 +181,8 @@ struct FloatingControlBar: View {
                     }
                 }
             }
+            .animation(reduceMotion ? nil : Tokens.Motion.quick, value: model.hasResult)
+            .animation(reduceMotion ? nil : Tokens.Motion.quick, value: model.isGenerating)
             .padding(.bottom, 22)
         }
     }
@@ -212,5 +221,70 @@ struct GeneratingOverlay: View {
         .glassEffect(.regular, in: .rect(cornerRadius: 26, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityLabel("Generating: \(model.stageTitle)")
+    }
+}
+
+
+// MARK: - View mode bubble switcher (Liquid Glass segmented control)
+
+extension SplatViewMode {
+    var title: String {
+        switch self {
+        case .standard: return "Standard"
+        case .clay: return "Clay"
+        case .wireframe: return "Wireframe"
+        }
+    }
+    var systemImage: String {
+        switch self {
+        case .standard: return "cube.transparent"
+        case .clay: return "paintbrush.pointed"
+        case .wireframe: return "square.grid.3x3"
+        }
+    }
+}
+
+/// Glass capsule with a sliding bubble thumb that switches the viewport between Standard, Clay and Wireframe.
+struct ViewModeSwitcher: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Namespace private var bubble
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(SplatViewMode.allCases, id: \.self) { mode in
+                let selected = model.viewMode == mode
+                Button {
+                    guard model.viewMode != mode else { return }
+                    withAnimation(reduceMotion ? nil : Tokens.Motion.quick) { model.viewMode = mode }
+                } label: {
+                    Label(mode.title, systemImage: mode.systemImage)
+                        .font(.callout.weight(.medium))
+                        .foregroundStyle(selected ? .primary : .secondary)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 7)
+                        .background {
+                            if selected {
+                                Capsule(style: .continuous)
+                                    .fill(.white.opacity(0.16))
+                                    .overlay(
+                                        Capsule(style: .continuous)
+                                            .strokeBorder(.white.opacity(0.20), lineWidth: 0.5)
+                                    )
+                                    .shadow(color: .black.opacity(0.25), radius: 4, y: 1)
+                                    .matchedGeometryEffect(id: "bubble", in: bubble)
+                            }
+                        }
+                        .contentShape(Capsule(style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(mode.title)
+                .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            }
+        }
+        .padding(4)
+        .glassEffect(.regular, in: .capsule)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("View mode")
     }
 }

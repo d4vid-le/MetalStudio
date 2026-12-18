@@ -10,6 +10,6 @@ public enum FlitoEngine {
 
     /// Human-readable description of the MLX device the engine will use.
     public static var deviceDescription: String {
-        "\(Device.defaultDevice().deviceType) (active GPU memory: \(GPU.activeMemory) bytes)"
+        "\(Device.defaultDevice().deviceType) (active GPU memory: \(Memory.activeMemory) bytes)"
     }
 }

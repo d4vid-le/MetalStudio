@@ -1,0 +1,62 @@
+name: MetalStudio
+options:
+  bundleIdPrefix: studio.metal
+  deploymentTarget:
+    macOS: "27.0"
+  createIntermediateGroups: true
+  xcodeVersion: "27.3"
+  groupSortPosition: top
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MACOSX_DEPLOYMENT_TARGET: "27.0"
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: NO
+    SWIFT_STRICT_CONCURRENCY: complete
+    DEAD_CODE_STRIPPING: YES
+
+packages:
+  FlitoEngine:
+    path: Packages/FlitoEngine
+  DesignSystem:
+    path: Packages/DesignSystem
+  SplatViewport:
+    path: Packages/SplatViewport
+  MetalSplatter:
+    url: https://github.com/scier/MetalSplatter.git
+    from: 1.0.1
+
+targets:
+  MetalStudio:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/MetalStudio
+    dependencies:
+      - package: FlitoEngine
+        product: FlitoEngine
+      - package: DesignSystem
+        product: DesignSystem
+      - package: SplatViewport
+        product: SplatViewport
+      - package: MetalSplatter
+        product: SplatIO
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: studio.metal.MetalStudio
+        PRODUCT_NAME: MetalStudio
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: MetalStudio
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.graphics-design
+        INFOPLIST_KEY_NSHumanReadableCopyright: "Research use only. FLiTo weights are licensed under the Apple Machine Learning Research Model License."
+        MARKETING_VERSION: "0.1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        COMBINE_HIDPI_IMAGES: YES
+        ENABLE_PREVIEWS: NO
+    scheme:
+      testTargets: []

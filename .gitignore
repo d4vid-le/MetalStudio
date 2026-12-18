@@ -26,3 +26,8 @@ xcuserdata/
 # Generated golden fixtures & converted weights (regenerate with tools/)
 Fixtures/golden_*/
 weights/
+
+# Xcode build products
+build/
+*.xcuserstate
+xcuserdata/

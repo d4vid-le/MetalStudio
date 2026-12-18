@@ -2,7 +2,7 @@ import Foundation
 import MLX
 
 /// Final 3D Gaussian parameters, flattened to (n, ...) rows.
-public struct GaussianCloud {
+public struct GaussianCloud: @unchecked Sendable {
     public var xyz: MLXArray        // (n, 3)
     public var quaternion: MLXArray // (n, 4) unit quaternion xyzw
     public var scaling: MLXArray    // (n, 3) activated std

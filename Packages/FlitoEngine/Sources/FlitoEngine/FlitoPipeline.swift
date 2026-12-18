@@ -3,15 +3,24 @@ import MLX
 
 /// Timing breakdown of one generation, in seconds.
 public struct GenerationTimings: Sendable, Codable {
-    public var conditioning: Double = 0
-    public var sampling: Double = 0
-    public var voxelDecode: Double = 0
-    public var gaussianDecode: Double = 0
-    public var postprocess: Double = 0
+    public var conditioning: Double
+    public var sampling: Double
+    public var voxelDecode: Double
+    public var gaussianDecode: Double
+    public var postprocess: Double
     public var total: Double { conditioning + sampling + voxelDecode + gaussianDecode + postprocess }
+
+    public init(conditioning: Double = 0, sampling: Double = 0, voxelDecode: Double = 0,
+                gaussianDecode: Double = 0, postprocess: Double = 0) {
+        self.conditioning = conditioning
+        self.sampling = sampling
+        self.voxelDecode = voxelDecode
+        self.gaussianDecode = gaussianDecode
+        self.postprocess = postprocess
+    }
 }
 
-public struct GenerationResult {
+public struct GenerationResult: @unchecked Sendable {
     public var cloud: GaussianCloud
     public var timings: GenerationTimings
     public var occupiedCells: Int
@@ -35,7 +44,7 @@ enum VelocityEngine {
 }
 
 /// End-to-end native FLiTo image-to-3D pipeline (pure Swift + MLX Swift).
-public final class FlitoPipeline {
+public final class FlitoPipeline: @unchecked Sendable {
     public let manifest: FlitoManifest
     public let weightsDir: URL
 
@@ -260,9 +269,12 @@ public final class FlitoPipeline {
     }
 
     /// Full generation from a preprocessed 518x518 straight-RGBA image (floats in [0, 1]).
-    public func generate(rgba: MLXArray, seed: UInt64) -> GenerationResult {
+    /// `progress` is called from the worker thread at stage boundaries ("conditioning", "sampling", "decoding").
+    public func generate(rgba: MLXArray, seed: UInt64, progress: (@Sendable (String) -> Void)? = nil) -> GenerationResult {
         var timings = GenerationTimings()
+        progress?("conditioning")
         let latent = sampleLatent(rgba: rgba, seed: seed, timings: &timings)
+        progress?("decoding")
         let (cloud, cells) = decodeGaussians(latent: latent, timings: &timings)
         return GenerationResult(cloud: cloud, timings: timings, occupiedCells: cells, latent: latent)
     }

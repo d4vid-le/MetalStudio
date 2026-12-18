@@ -78,6 +78,11 @@ public struct FlitoManifest: Codable, Sendable {
     public var defaults: Defaults
     public var latent: Latent
     public var velocityEstimator: VelocityEstimator
+    public var spatialDino: SpatialDino
+
+    public struct SpatialDino: Codable, Sendable {
+        public var arch: SpatialDINOConfig
+    }
 
     public struct VelocityEstimator: Codable, Sendable {
         public var usesEma: Bool

@@ -228,14 +228,40 @@ def main():
     dino_mlx = build_mlx_spatial_dino(m.patch_encoder, target_ph=args.target_ph, target_pw=args.target_pw)
     save_params("spatial_dino.safetensors", dino_mlx)
     print(f"[convert] spatial_dino built in {time.time() - t0:.1f}s")
+    pe = m.patch_encoder
+    bb = pe.dinov2_model.model
+    pe_input_types = list(pe.learnable_model_params["input_types"]) if pe.learnable_model_type == "linear" else []
     manifest["spatial_dino"] = {
         "class": type(dino_mlx).__name__,
         "target_ph": args.target_ph,
         "target_pw": args.target_pw,
-        "uses_camera": bool(m.patch_encoder.uses_camera),
-        "patch_size": int(m.patch_encoder.dinov2_model.patch_size),
-        "attrs": safe_jsonable({k: getattr(m.patch_encoder, k) for k in dir(m.patch_encoder)
-                                if not k.startswith("_") and isinstance(getattr(m.patch_encoder, k, None), (int, float, bool, str))}),
+        "uses_camera": bool(pe.uses_camera),
+        "patch_size": int(pe.dinov2_model.patch_size),
+        "arch": {
+            "embed_dim": int(bb.embed_dim),
+            "patch_size": int(bb.patch_size),
+            "num_heads": int(bb.num_heads),
+            "num_blocks": len(bb.blocks),
+            "num_register_tokens": int(getattr(bb, "num_register_tokens", 0)),
+            "mlp_ratio": float(bb.blocks[0].mlp.fc1.weight.shape[0] / bb.embed_dim),
+            "target_ph": args.target_ph,
+            "target_pw": args.target_pw,
+            "dino_layer_idxs": [int(i) for i in pe.dinov2_model.layer_idxs],
+            "dino_normalize_tokens": bool(pe.dinov2_model.normalize),
+            "dino_normalize_concat_tokens": bool(pe.dino_normalize_concat_tokens),
+            "dino_use_cls": bool(pe.dino_use_cls),
+            "dino_use_registers": bool(pe.dino_use_registers),
+            "learnable_model_type": pe.learnable_model_type,
+            "learnable_in_channels": int(pe.learnable_model.in_channels) if pe.learnable_model is not None else 0,
+            "learnable_out_channels": int(pe.learnable_model.out_channels) if pe.learnable_model is not None else 0,
+            "learnable_input_types": pe_input_types,
+            "learnable_add_layer_norm": bool(pe.learnable_linear_layernorm is not None),
+            "learnable_model_first_transforms_rgb": bool(pe.learnable_model_first_transforms_rgb),
+            "learnable_add_joint_layernorm": bool(pe.learnable_joint_layernorm is not None),
+            "append_patch_center_plucker": bool(pe.append_patch_center_plucker),
+            "append_patch_center_pinhole": bool(pe.append_patch_center_pinhole),
+            "num_extra_tokens": int(pe.num_extra_tokens),
+        },
     }
 
     # ---- gaussian decoder ----------------------------------------------------

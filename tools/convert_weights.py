@@ -1,0 +1,297 @@
+#!/usr/bin/env python3
+"""Convert an Apple FLiTo checkpoint into MLX-Swift-loadable safetensors (dev-only tool).
+
+Runs inside the reference checkout's pixi environment:
+
+    cd .reference/ml-flito
+    pixi run --as-is -e infer python ../../tools/convert_weights.py \
+        --checkpoint /Users/dblab/Development/hub/apple-flito/flito_1step.ckpt \
+        --out ../../weights/flito_1step
+
+Outputs (per checkpoint):
+    velocity_estimator.safetensors   MLX DiT / DiT-IMF weights (EMA or live per recipe)
+    spatial_dino.safetensors         SpatialDinov2 + DINOv2 backbone (pos embed baked for 37x37)
+    gaussian_decoder.safetensors     GaussianDecoderXv
+    voxel_decoder.safetensors        SSLatentDecoder (PyTorch -> fp32 arrays, torch key names)
+    sparse_structure_decoder.safetensors  TRELLIS sparse-structure conv3d decoder
+    manifest.json                    recipe, defaults, architectures, checksums
+
+The weights remain under Apple's ML Research Model License (research use only).
+This tool creates a Model Derivative (format conversion only, no numerical changes);
+redistribution must carry the license and a disclosure of the modification.
+"""
+
+import argparse
+import hashlib
+import json
+import os
+import sys
+import time
+
+import torch
+
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_REF = os.path.join(REPO_ROOT, ".reference", "ml-flito")
+
+
+def sha256(path: str) -> str:
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def safe_jsonable(obj, depth=0):
+    if depth > 4:
+        return None
+    if obj is None or isinstance(obj, (bool, int, float, str)):
+        return obj
+    if isinstance(obj, (list, tuple)):
+        return [safe_jsonable(x, depth + 1) for x in obj]
+    if isinstance(obj, dict):
+        return {str(k): safe_jsonable(v, depth + 1) for k, v in obj.items()}
+    return None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--reference", default=DEFAULT_REF)
+    ap.add_argument("--checkpoint", required=True)
+    ap.add_argument("--out", required=True)
+    ap.add_argument("--target-ph", type=int, default=37)
+    ap.add_argument("--target-pw", type=int, default=37)
+    args = ap.parse_args()
+
+    ref = os.path.abspath(args.reference)
+    os.chdir(ref)
+    sys.path.insert(0, os.path.join(ref, "demos", "flito"))
+
+    import mlx.core as mx
+    import mlx.utils as mlx_utils
+
+    import fastapi_flito_demo as demo  # noqa: E402
+    from lito.mlx.convert import (  # noqa: E402
+        _detect_mlp_ratio,
+        _detect_norm_type,
+        build_mlx_model,
+    )
+    from lito.mlx.convert_gaussian_decoder import build_mlx_gaussian_decoder  # noqa: E402
+    from lito.mlx.convert_spatial_dino import build_mlx_spatial_dino  # noqa: E402
+
+    out_dir = os.path.abspath(args.out)
+    os.makedirs(out_dir, exist_ok=True)
+
+    t0 = time.time()
+    slot = demo.load_model_slot(
+        model_id="a",
+        checkpoint_url=os.path.abspath(args.checkpoint),
+        device=torch.device("mps"),
+        gs_decoder_backend_arg="auto",
+        dino_backend_arg="auto",
+        compile_model=False,
+    )
+    print(f"[convert] loaded {os.path.basename(args.checkpoint)} in {time.time() - t0:.1f}s")
+    m, st = slot.model, slot.st_model
+    recipe = slot.sampling_recipe
+    use_ema = bool(recipe.get("use_ema", True))
+
+    manifest = {
+        "format": "metalstudio-flito-mlx-v1",
+        "source_checkpoint": os.path.basename(args.checkpoint),
+        "source_sha256": sha256(os.path.abspath(args.checkpoint)),
+        "license": "Apple Machine Learning Research Model License (research use only). Model Derivative: converted from PyTorch .ckpt to MLX safetensors; no numerical changes.",
+        "recipe": recipe,
+        "defaults": {
+            "inference_mode": slot.default_inference_mode,
+            "sampling_steps": slot.default_sampling_steps,
+            "ode_sampling_method": slot.default_ode_sampling_method,
+            "cfg_scale": slot.default_cfg_scale,
+            "cond_px": slot.cond_px,
+            "display_name": slot.display_name,
+            "iteration": slot.iteration,
+        },
+        "latent": {
+            "num_latent": int(m.num_latent),
+            "dim_latent": int(m.dim_latent),
+            "t_eps": float(m.t_eps),
+            "latent_std": float(getattr(m, "latent_std", 1.0)),
+            "latent_mean": float(getattr(m, "latent_mean", 0.0)),
+            "component_names": safe_jsonable(getattr(m, "latent_component_names", None)),
+            "start_dim": safe_jsonable(getattr(m, "latent_start_dim_dict", None)),
+            "num_dim": safe_jsonable(getattr(m, "latent_num_dim_dict", None)),
+        },
+        "files": {},
+    }
+    print("[convert] recipe", recipe)
+    print("[convert] has view_idx_embed:", hasattr(m, "view_idx_embed") and getattr(m, "view_idx_embed") is not None)
+
+    def save_params(name, module):
+        mx.eval(module.parameters())
+        flat = dict(mlx_utils.tree_flatten(module.parameters()))
+        flat = {k: v for k, v in flat.items()}
+        path = os.path.join(out_dir, name)
+        mx.save_safetensors(path, flat)
+        n = sum(int(v.size) for v in flat.values())
+        manifest["files"][name] = {"tensors": len(flat), "params": n, "sha256": sha256(path)}
+        print(f"[convert] {name}: {len(flat)} tensors, {n/1e6:.1f}M params")
+        return flat
+
+    def save_torch_state(name, module):
+        sd = {}
+        for k, v in module.state_dict().items():
+            sd[k] = mx.array(v.detach().float().cpu().numpy())
+        path = os.path.join(out_dir, name)
+        mx.save_safetensors(path, sd)
+        n = sum(int(v.size) for v in sd.values())
+        manifest["files"][name] = {"tensors": len(sd), "params": n, "sha256": sha256(path)}
+        print(f"[convert] {name}: {len(sd)} tensors, {n/1e6:.1f}M params")
+        return sd
+
+    # ---- velocity estimator (EMA or live) -----------------------------------
+    t0 = time.time()
+    torch_source = m.velocity_estimator_ema.module if use_ema else m.velocity_estimator
+    vel_mlx = build_mlx_model(torch_source)
+    vel_flat = save_params("velocity_estimator.safetensors", vel_mlx)
+    print(f"[convert] velocity_estimator built in {time.time() - t0:.1f}s ({'EMA' if use_ema else 'live'} weights)")
+    arch = None
+    if hasattr(torch_source, "shared_blocks"):  # MultiHeadFullSelfDiffusionTransformer (imf)
+        blk = torch_source.shared_blocks[0]
+        use_swiglu = hasattr(blk.mlp, "w1")
+        arch = {
+            "kind": "imf",
+            "num_latent": int(torch_source.num_latent),
+            "dim_latent": int(torch_source.dim_latent),
+            "dim_hidden": int(torch_source.dim_hidden),
+            "dim_cond_token": int(torch_source.dim_cond_token) if torch_source.dim_cond_token is not None else None,
+            "patch_size": int(torch_source.patch_size),
+            "num_time_start_tokens": int(torch_source.num_time_start_tokens),
+            "num_time_end_tokens": int(torch_source.num_time_end_tokens),
+            "num_time_delta_tokens": int(torch_source.num_time_delta_tokens),
+            "num_cfg_scale_tokens": int(torch_source.num_cfg_scale_tokens),
+            "num_cfg_start_time_tokens": int(torch_source.num_cfg_start_time_tokens),
+            "num_cfg_end_time_tokens": int(torch_source.num_cfg_end_time_tokens),
+            "use_adaln_time_start": bool(torch_source.use_adaln_time_start),
+            "use_adaln_time_end": bool(torch_source.use_adaln_time_end),
+            "use_adaln_time_delta": bool(torch_source.use_adaln_time_delta),
+            "use_adaln_cfg_scale": bool(torch_source.use_adaln_cfg_scale),
+            "use_adaln_cfg_start_time": bool(torch_source.use_adaln_cfg_start_time),
+            "use_adaln_cfg_end_time": bool(torch_source.use_adaln_cfg_end_time),
+            "num_shared_blocks": len(torch_source.shared_blocks),
+            "num_modality_blocks": len(torch_source.modality_blocks[0]) if torch_source.num_modalities > 0 else 0,
+            "num_modalities": int(torch_source.num_modalities),
+            "num_self_heads": int(blk.attn.num_heads),
+            "use_rmsnorm": bool(hasattr(blk.attn, "rmsnorm_q")),
+            "use_swiglu": bool(use_swiglu),
+            "mlp_ratio": float(_detect_mlp_ratio(blk, torch_source.dim_hidden, use_swiglu)),
+            "norm_type": _detect_norm_type(blk),
+            "dim_output": int(torch_source.dim_output),
+        }
+    elif hasattr(torch_source, "blocks"):  # DiffusionTransformer (fm)
+        blk = torch_source.blocks[0]
+        use_swiglu = hasattr(blk.mlp, "w1")
+        t_emb = torch_source.t_embedder
+        arch = {
+            "kind": "fm",
+            "num_latent": int(torch_source.num_latent * torch_source.patch_size),
+            "dim_latent": int(torch_source.dim_latent),
+            "dim_hidden": int(torch_source.dim_hidden),
+            "dim_cond_token": int(torch_source.dim_cond_token) if torch_source.dim_cond_token is not None else None,
+            "patch_size": int(torch_source.patch_size),
+            "num_blocks": len(torch_source.blocks),
+            "num_self_heads": int(blk.attn.num_heads),
+            "use_rmsnorm": bool(hasattr(blk.attn, "rmsnorm_q")),
+            "use_swiglu": bool(use_swiglu),
+            "mlp_ratio": float(blk.mlp.w1.weight.shape[0] * 3 / 2 / torch_source.dim_hidden) if use_swiglu else float(blk.mlp.fc1.weight.shape[0] / torch_source.dim_hidden),
+            "dim_output": int(torch_source.dim_output),
+            "fourier_embed": {
+                "dim_pos": int(t_emb.dim_pos),
+                "include_input": bool(t_emb.include_input),
+                "min_freq_log2": float(t_emb.min_freq_log2),
+                "max_freq_log2": float(t_emb.max_freq_log2),
+                "num_freqs": int(t_emb.num_freqs),
+                "log_sampling": bool(t_emb.log_sampling),
+            },
+            "has_pos_proj": bool(hasattr(torch_source, "pos_proj")),
+            "init_pos_emb_dim": int(torch_source.init_pos_emb_dim) if hasattr(torch_source, "pos_proj") else None,
+        }
+    manifest["velocity_estimator"] = {
+        "class": type(vel_mlx).__name__,
+        "uses_ema": use_ema,
+        "torch_class": type(torch_source).__name__,
+        "arch": arch,
+        "keys_sample": sorted(list(vel_flat.keys()))[:8],
+    }
+
+    # ---- spatial DINO --------------------------------------------------------
+    t0 = time.time()
+    dino_mlx = build_mlx_spatial_dino(m.patch_encoder, target_ph=args.target_ph, target_pw=args.target_pw)
+    save_params("spatial_dino.safetensors", dino_mlx)
+    print(f"[convert] spatial_dino built in {time.time() - t0:.1f}s")
+    manifest["spatial_dino"] = {
+        "class": type(dino_mlx).__name__,
+        "target_ph": args.target_ph,
+        "target_pw": args.target_pw,
+        "uses_camera": bool(m.patch_encoder.uses_camera),
+        "patch_size": int(m.patch_encoder.dinov2_model.patch_size),
+        "attrs": safe_jsonable({k: getattr(m.patch_encoder, k) for k in dir(m.patch_encoder)
+                                if not k.startswith("_") and isinstance(getattr(m.patch_encoder, k, None), (int, float, bool, str))}),
+    }
+
+    # ---- gaussian decoder ----------------------------------------------------
+    t0 = time.time()
+    gs_mlx = build_mlx_gaussian_decoder(st.gs_decoder)
+    save_params("gaussian_decoder.safetensors", gs_mlx)
+    print(f"[convert] gaussian_decoder built in {time.time() - t0:.1f}s")
+    gd = st.gs_decoder
+    manifest["gaussian_decoder"] = {
+        "class": type(gs_mlx).__name__,
+        "gs_expansion_ratio": int(getattr(gd, "gs_expansion_ratio", 0)),
+        "region_scaling": float(getattr(gd, "region_scaling", 0)),
+        "use_unit_opacity": bool(getattr(gd, "use_unit_opacity", False)),
+        "center_outputs": safe_jsonable(getattr(st, "center_outputs", None)),
+        "attrs": safe_jsonable({k: getattr(gd, k) for k in dir(gd)
+                                if not k.startswith("_") and isinstance(getattr(gd, k, None), (int, float, bool, str))}),
+    }
+
+    # ---- voxel decoder (SSLatentDecoder, PyTorch) ------------------------------
+    vd = st.voxel_decoder
+    save_torch_state("voxel_decoder.safetensors", vd)
+    manifest["voxel_decoder"] = {
+        "torch_class": type(vd).__name__,
+        "attrs": safe_jsonable({k: getattr(vd, k) for k in dir(vd)
+                                if not k.startswith("_") and isinstance(getattr(vd, k, None), (int, float, bool, str))}),
+        "config": safe_jsonable(getattr(st, "voxel_decoder_config", None)),
+    }
+
+    # ---- TRELLIS sparse structure decoder -------------------------------------
+    try:
+        ssd = st.voxel_ss_pipeline.models["sparse_structure_decoder"]
+        save_torch_state("sparse_structure_decoder.safetensors", ssd)
+        manifest["sparse_structure_decoder"] = {
+            "torch_class": type(ssd).__name__,
+            "repr": repr(ssd)[:4000],
+        }
+        # dump module tree with shapes for the port
+        tree = []
+        for name, mod in ssd.named_modules():
+            if name == "":
+                continue
+            info = {"name": name, "type": type(mod).__name__}
+            for attr in ("in_channels", "out_channels", "kernel_size", "stride", "padding", "bias", "groups"):
+                if hasattr(mod, attr):
+                    info[attr] = safe_jsonable(getattr(mod, attr))
+            tree.append(info)
+        manifest["sparse_structure_decoder"]["tree"] = tree
+        print(f"[convert] sparse_structure_decoder: {len(tree)} modules")
+    except Exception as e:  # noqa: BLE001
+        print("[convert] WARNING: could not convert sparse_structure_decoder:", e)
+        manifest["sparse_structure_decoder"] = {"error": str(e)}
+
+    with open(os.path.join(out_dir, "manifest.json"), "w") as f:
+        json.dump(manifest, f, indent=2)
+    print("[convert] wrote", out_dir)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,28 @@
+# Dev-only reference checkout (Apple's ml-flito, not part of this repo)
+.reference/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# Converted weights & large model artifacts (never committed)
+weights/
+*.safetensors
+*.ckpt
+*.ply
+*.spz
+*.glb
+
+# Xcode / SwiftPM
+.build/
+.swiftpm/
+DerivedData/
+xcuserdata/
+*.xcuserstate
+.DS_Store
+
+# Generated golden fixtures & converted weights (regenerate with tools/)
+Fixtures/golden_*/
+weights/
